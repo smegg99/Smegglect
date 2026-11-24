@@ -5,7 +5,7 @@
 import type { IssueProgress, IssueState } from '../core/review'
 
 /** The agent software, reduced to a word the page knows: Claude Code, or any other agent. */
-export type AgentKind = 'claude' | 'other'
+import type { AgentKind } from '../core/model'
 
 /** An agent as its requests name it. */
 export interface AgentHello {
@@ -38,16 +38,18 @@ export interface Agents {
   listen: <T>(hello: AgentHello, work: () => Promise<T>) => Promise<T>
   /** The agent, still alive, that holds the issue; null when none does. */
   holder: (issueKey: string) => string | null
+  claimant: (issueKey: string) => AgentKind | undefined
   claim: (agentId: string, issueKeys: readonly string[]) => void
   received: (agentId: string, batchId: string) => void
   status: () => AgentStatus
   /** `done` when every issue of the batch has a result; the caller knows that. */
   progress: (batchId: string, finished: boolean) => BatchProgress
   /** One sent issue: its result, else whether an agent still alive holds it or its batch. */
-  issueProgress: (batchId: string, issueId: string, state: IssueState) => IssueProgress
+  issueProgress: (batchId: string, issueId: string, state: IssueState, attempt?: number) => IssueProgress
 }
 
-export const issueKey = (batchId: string, issueId: string) => `${batchId}/${issueId}`
+export const issueKey = (batchId: string, issueId: string, attempt = 1) =>
+  attempt === 1 ? `${batchId}/${issueId}` : `${batchId}/${issueId}/${attempt}`
 
 /** How long an agent may be silent before it is forgotten; its batches then wait for an agent again. */
 const FORGET_MS = 60 * 60_000
@@ -131,6 +133,7 @@ export function createAgents(timeoutMs: number, changed: () => void): Agents {
         changed()
       }
     },
+    claimant: key => agents.get(claims.get(key) ?? '')?.kind,
     holder(key) {
       const held = claims.get(key)
       return held !== undefined && alive(held) ? held : null
@@ -153,9 +156,10 @@ export function createAgents(timeoutMs: number, changed: () => void): Agents {
       if (holder === undefined) return 'waiting'
       return alive(holder) ? 'taken' : 'stalled'
     },
-    issueProgress(batchId, issueId, state) {
+    issueProgress(batchId, issueId, state, attempt = 1) {
       forget()
-      const holders = [claims.get(issueKey(batchId, issueId)), receivedBy.get(batchId)]
+      const batchHolder = attempt === 1 ? receivedBy.get(batchId) : undefined
+      const holders = [claims.get(issueKey(batchId, issueId, attempt)), batchHolder]
       return issueProgressOf(state, holders, alive, [...agents.keys()].some(alive))
     },
   }

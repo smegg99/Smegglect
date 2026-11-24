@@ -9,11 +9,14 @@ import { parseArgs } from 'node:util'
 import { VERSION } from '../core/version'
 import { AGENT_COMMANDS, cliAgent, runAgentCommand } from './agent-commands'
 import { brokerClient, Disconnected } from './client'
-import { init, projectId, type InitResult } from './init'
+import { bridgeRootFor } from './bridge-root'
+import { init, projectId, type ClientKind, type InitResult } from './init'
+import { diagnose } from './doctor'
 import { startBroker } from './server'
 
 const USAGE = `usage:
-  smegglect-bridge init [--root <project>]
+  smegglect-bridge init [--agent claude|codex] [--root <project>]
+  smegglect-bridge doctor [--json] [--root <project>]
   smegglect-bridge serve --root <project> --origin <origin> [--origin <origin>...] [--port <n>]
   smegglect-bridge wait [--root <project>]
   smegglect-bridge mcp --root <project>
@@ -23,10 +26,10 @@ The agent's operations, printing what the MCP tools return (all take --root):
   smegglect-bridge batches
   smegglect-bridge batch <batch>
   smegglect-bridge evidence <batch> <issue>
-  smegglect-bridge check <batch> <issue>
+  smegglect-bridge check <batch> <issue> [--reproduce]
   smegglect-bridge selection
   smegglect-bridge attachment <batch> <attachment>   (prints the approved image's path)
-  smegglect-bridge report <batch> <issue> --state <state>
+  smegglect-bridge report <batch> <issue> --state <state> [--attempt <n>]
       [--summary <text>] [--file <path>...] [--check <command>=<outcome>...] [--result-id <id>]`
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
@@ -64,7 +67,10 @@ function waitMessage(open: { batch_id: string }[]): string {
 }
 
 /** What `init` did, and what to do next in this project's layout. */
-async function initReport(root: string, done: InitResult): Promise<string> {
+async function initReport(root: string, done: InitResult, client: ClientKind): Promise<string> {
+  const codex = client === 'codex'
+  const config = codex ? '.codex/config.toml' : '.mcp.json'
+  const skills = codex ? '.agents' : '.claude'
   const atRoot = done.cli.startsWith('node_modules/')
   const where = atRoot ? '' : ` in ${done.cli.split('/')[0]}/`
   const missing = done.missing.length
@@ -83,14 +89,15 @@ async function initReport(root: string, done: InitResult): Promise<string> {
   ]
   return [
     `smegglect-bridge init in ${root}`,
-    `  .mcp.json: ${done.mcp} (MCP server "smegglect")`,
-    `  .claude/skills/smegglect/SKILL.md: ${done.skill}`,
+    `  ${config}: ${done.mcp} (MCP server "smegglect")`,
+    `  ${skills}/skills/smegglect/SKILL.md: ${done.skill}`,
     `  .gitignore: ${done.gitignore} (.smegglect/)`,
     ...missing,
     ``,
     `Next:`,
     ...(atRoot ? devServer : desktop),
-    `  3. Run Claude Code in this folder and type /smegglect.`,
+    codex ? '  3. Open Codex in this trusted project and invoke $smegglect.'
+      : '  3. Run Claude Code in this folder and type /smegglect.',
     `     A session that was already running must be restarted to load the smegglect tools;`,
     `     Until then, \`node ${done.cli} help\` lists commands that do the same from a shell.`,
     ``,
@@ -102,6 +109,8 @@ async function initReport(root: string, done: InitResult): Promise<string> {
 }
 
 interface Values {
+  agent?: string
+  json?: boolean
   root: string
   origin: string[]
   port: string
@@ -109,8 +118,11 @@ interface Values {
 
 async function runInit(values: Values) {
   const root = resolve(values.root)
-  const skill = await readFile(new URL('./skills/smegglect/SKILL.md', import.meta.url), 'utf8')
-  process.stdout.write(await initReport(root, await init(root, skill)))
+  const client = values.agent ?? 'claude'
+  if (client !== 'claude' && client !== 'codex') throw Error('--agent must be claude or codex')
+  const folder = client === 'codex' ? 'skills/codex' : 'skills'
+  const skill = await readFile(new URL(`./${folder}/smegglect/SKILL.md`, import.meta.url), 'utf8')
+  process.stdout.write(await initReport(root, await init(root, skill, client), client))
 }
 
 const ORIGIN = /^[a-z][a-z0-9+.-]*:\/\/[^/\s]+$/
@@ -136,6 +148,12 @@ async function runMcpServer(values: Values) {
 
 const COMMANDS: Record<string, (values: Values) => Promise<void>> = {
   init: runInit,
+  async doctor(values) {
+    const checks = await diagnose(values.root)
+    const lines = Object.entries(checks).map(([name, check]) =>
+      `${name}: ${check.state}${check.next ? '. ' + check.next : ''}`)
+    process.stdout.write((values.json ? JSON.stringify(checks, null, 2) : lines.join('\n')) + '\n')
+  },
   serve: runServe,
   wait: values => wait(values.root),
   mcp: runMcpServer,
@@ -151,9 +169,13 @@ async function main() {
     args: rest,
     allowPositionals: true,
     options: {
-      'root': { type: 'string', default: '.' },
+      'root': { type: 'string' },
+      'agent': { type: 'string' },
+      'json': { type: 'boolean' },
       'origin': { type: 'string', multiple: true, default: [] },
       'port': { type: 'string', default: '0' },
+      'reproduce': { type: 'boolean' },
+      'attempt': { type: 'string' },
       'state': { type: 'string' },
       'summary': { type: 'string' },
       'file': { type: 'string', multiple: true, default: [] },
@@ -162,9 +184,10 @@ async function main() {
       'no-claim': { type: 'boolean' },
     },
   })
+  const root = values.root === undefined ? bridgeRootFor(process.cwd()) : resolve(values.root)
   const agentCommand = command === undefined ? undefined : AGENT_COMMANDS[command]
   if (agentCommand) {
-    const input = { ...values, resultId: values['result-id'], noClaim: values['no-claim'], positionals }
+    const input = { ...values, root, resultId: values['result-id'], noClaim: values['no-claim'], positionals }
     process.exitCode = await runAgentCommand(agentCommand, input)
     return
   }
@@ -173,7 +196,7 @@ async function main() {
     process.stderr.write(`${USAGE}\n`)
     process.exit(2)
   }
-  await run(values)
+  await run({ ...values, root })
 }
 
 main().catch((error: unknown) => {

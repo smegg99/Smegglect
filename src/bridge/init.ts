@@ -1,10 +1,14 @@
 // src/bridge/init.ts
-// Wires a project for Claude Code: the MCP server entry, the batch skill and a git ignore rule. Nothing else.
+// Install the selected client's local server and skill, sharing one project and broker.
 
 import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
+import { CODEX_CONFIG, withCodexServer } from './codex-config'
+
+export type ClientKind = 'claude' | 'codex'
 export type Change = 'created' | 'updated' | 'unchanged'
 
 export interface InitResult {
@@ -25,7 +29,7 @@ const SKILL_PATH = '.claude/skills/smegglect/SKILL.md'
  * The installed CLI: in the project itself, or in the one subfolder that holds the app's packages
  * (a desktop app's frontend/).
  */
-async function findCli(root: string): Promise<string> {
+export async function findCli(root: string): Promise<string> {
   if (existsSync(join(root, CLI))) return CLI
   const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
   const found = entries
@@ -45,10 +49,16 @@ async function findCli(root: string): Promise<string> {
 
 /** A package is reachable the way Node finds it from the CLI's real location, a linked install included. */
 function reachable(cli: string, name: string): boolean {
-  for (let dir = dirname(realpathSync(cli)); ; dir = dirname(dir)) {
-    if (existsSync(join(dir, 'node_modules', name))) return true
-    if (dirname(dir) === dir) return false
+  try {
+    const fromCli = createRequire(realpathSync(cli))
+    fromCli.resolve(name === '@modelcontextprotocol/sdk' ? name + '/server/mcp.js' : name)
+    return true
   }
+  catch { return false }
+}
+
+export function missingMcp(cli: string) {
+  return MCP_DEPS.filter(dependency => !reachable(cli, dependency))
 }
 
 async function text(file: string): Promise<string | null> {
@@ -90,23 +100,24 @@ function withIgnore(before: string | null): string {
 }
 
 /** Everything is checked before anything is written, so a refusal leaves the project as it was. */
-export async function init(root: string, skill: string): Promise<InitResult> {
+export async function init(root: string, skill: string, client: ClientKind = 'claude'): Promise<InitResult> {
   const cli = await findCli(root)
   const server = { type: 'stdio', command: 'node', args: [cli, 'mcp', '--root', '.'] }
-  const mcpFile = join(root, '.mcp.json')
+  const codex = client === 'codex'
+  const mcpFile = join(root, codex ? CODEX_CONFIG : '.mcp.json')
   const mcpBefore = await text(mcpFile)
-  const mcpAfter = withServer(mcpBefore, server)
+  const mcpAfter = codex ? withCodexServer(mcpBefore, cli) : withServer(mcpBefore, server)
   const ignoreFile = join(root, '.gitignore')
   const ignoreBefore = await text(ignoreFile)
   const ignoreAfter = withIgnore(ignoreBefore)
-  const skillFile = join(root, SKILL_PATH)
+  const skillFile = join(root, codex ? '.agents/skills/smegglect/SKILL.md' : SKILL_PATH)
   return {
     mcp: await put(mcpFile, mcpBefore, mcpAfter),
     // The skill's commands name the CLI where this project has it.
     skill: await put(skillFile, await text(skillFile), skill.replaceAll(CLI, cli)),
     gitignore: await put(ignoreFile, ignoreBefore, ignoreAfter),
     cli,
-    missing: MCP_DEPS.filter(dependency => !reachable(join(root, cli), dependency)),
+    missing: missingMcp(join(root, cli)),
   }
 }
 

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { ATTACHMENT_MAX_BYTES, attachmentExtension } from '../core/attachments'
 import type { Attachment, Batch, FollowUp, Issue } from '../core/model'
 import type { PresetRegistry } from '../core/presets'
-import { issueState, parseFollowUp, type IssueState } from '../core/review'
+import { currentAttempt, issueState, linkedIssue, parseFollowUp, type IssueState } from '../core/review'
 import { scrub } from '../core/redact'
 import { canonicalJson } from '../core/task'
 import { isId } from '../core/limits'
@@ -19,7 +19,7 @@ export interface BatchSummary {
   id: string
   project: string
   submittedAt?: string
-  issues: { id: string, seq: number, preset: string, state: IssueState }[]
+  issues: { id: string, seq: number, preset: string, attempt: number, state: IssueState }[]
 }
 
 /** A follow-up as an agent reads it, under its issue: without the ids it is filed under. */
@@ -36,6 +36,7 @@ export interface StoredImage {
 
 /** One issue with its follow-ups, where it stands, and only the context of the batch it came in. */
 export interface IssueRecord {
+  currentOperands?: Issue['operands']
   issue: Issue
   followUps: IssueFollowUp[]
   state: IssueState
@@ -111,6 +112,7 @@ function summaryOf(batch: Batch, records: readonly FollowUp[]): BatchSummary {
       id: issue.id,
       seq: issue.seq,
       preset: issue.intent.preset.id,
+      attempt: currentAttempt(records, issue.id),
       state: issueState(records, issue.id),
     })),
   }
@@ -137,7 +139,9 @@ async function issueRecord(root: string, batchId: string, issueId: string): Prom
   const context = { id, project, provider, submittedAt }
   const filed = records.map(({ batchId: _batch, issueId: _issue, ...rest }) => rest)
   const images = (await storedImages(root, batch)).get(issueId) ?? []
-  return { issue, followUps: filed, state: issueState(records, issueId), images, batch: context }
+  const current = linkedIssue(issue, records)
+  return { issue, followUps: filed, state: issueState(records, issueId), images, batch: context,
+    ...(current === issue ? {} : { currentOperands: current.operands }) }
 }
 
 /** What a follow-up says, without when: a retry is stamped anew, and the first record stays. */
@@ -151,6 +155,10 @@ async function addFollowUp(root: string, input: FollowUp): Promise<Put> {
   if (!followUp) return 'invalid'
   const batch = await getBatch(root, followUp.batchId)
   if (!batch?.issues.some(issue => issue.id === followUp.issueId)) return 'missing'
+  const records = await followUps(root, followUp.batchId)
+  const previous = records.find(record => record.id === followUp.id)
+  if (previous) return content(previous) === content(followUp) ? 'duplicate' : 'conflict'
+  if ((followUp.attempt ?? 1) !== currentAttempt(records, followUp.issueId)) return 'conflict'
   const file = await storePath(root, followUp.batchId, 'followups', `${followUp.id}.json`)
   const said = content(followUp)
   return putOnce(file, canonicalJson(followUp), stored => content(stored) === said)
@@ -218,6 +226,13 @@ export async function openStore(projectRoot: string, registry: PresetRegistry): 
   await mkdir(join(base, 'batches'), { recursive: true, mode: 0o700 })
   const root = await realpath(base)
   await sweepTemporary(root)
+  // Reopening and reporting both compare the current attempt before appending a record.
+  let writes: Promise<unknown> = Promise.resolve()
+  const append = (input: FollowUp) => {
+    const saved = writes.then(() => addFollowUp(root, input))
+    writes = saved.catch(() => undefined)
+    return saved
+  }
   return {
     root,
     putBatch: input => putBatch(root, registry, input),
@@ -225,7 +240,7 @@ export async function openStore(projectRoot: string, registry: PresetRegistry): 
     followUps: batchId => followUps(root, batchId),
     listBatches: () => listBatches(root),
     issue: (batchId, issueId) => issueRecord(root, batchId, issueId),
-    addFollowUp: input => addFollowUp(root, input),
+    addFollowUp: append,
     putAttachment: (batchId, attachmentId, mime, bytes) => {
       return putAttachment(root, batchId, attachmentId, mime, bytes)
     },

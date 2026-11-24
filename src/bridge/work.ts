@@ -2,6 +2,7 @@
 // What waits for an agent, with what it needs to begin, and the long-poll that wakes when it changes.
 
 import type { CaptureConditions, Issue, Scope } from '../core/model'
+import { linkedIssue } from '../core/review'
 import type { PresetRegistry } from '../core/presets'
 import { intentSentence, targetText } from '../core/task'
 import type { Feed } from './feed'
@@ -16,6 +17,8 @@ const isOpen = (state: string): state is OpenState => state === 'submitted' || s
 export interface WorkItem {
   batch_id: string
   issue_id: string
+  attempt: number
+  reopenNote?: string
   /** `in-progress`: an agent began it and went quiet, so it is open again. */
   state: OpenState
   seq: number
@@ -39,6 +42,7 @@ export interface WorkItem {
 }
 
 interface Open {
+  attempt: number
   batchId: string
   state: OpenState
   images: number
@@ -54,6 +58,7 @@ function itemOf(issue: Issue, registry: PresetRegistry, open: Open): WorkItem {
   return {
     batch_id: open.batchId,
     issue_id: issue.id,
+    attempt: open.attempt,
     state: open.state,
     seq: issue.seq,
     preset: issue.intent.preset.id,
@@ -73,15 +78,22 @@ function itemOf(issue: Issue, registry: PresetRegistry, open: Open): WorkItem {
 export async function listWork(store: Store, registry: PresetRegistry): Promise<WorkItem[]> {
   const out: WorkItem[] = []
   for (const summary of (await store.listBatches()).reverse()) {
-    const open = new Map<string, OpenState>()
-    for (const { id, state } of summary.issues) if (isOpen(state)) open.set(id, state)
+    const open = new Map<string, { state: OpenState, attempt: number }>()
+    for (const { id, state, attempt } of summary.issues) if (isOpen(state)) open.set(id, { state, attempt })
     if (!open.size) continue
     const batch = await store.getBatch(summary.id)
     const images = await store.images(summary.id)
+    const history = await store.followUps(summary.id)
     for (const issue of batch?.issues ?? []) {
       const state = open.get(issue.id)
       const count = images.get(issue.id)?.length ?? 0
-      if (state) out.push(itemOf(issue, registry, { batchId: summary.id, state, images: count }))
+      if (!state) continue
+      const effective = linkedIssue(issue, history)
+      const item = itemOf(effective, registry, { batchId: summary.id, ...state, images: count })
+      const reopen = history.find(event => event.issueId === issue.id
+        && event.kind === 'reopen' && event.attempt === state.attempt - 1)
+      if (reopen?.text) item.reopenNote = reopen.text
+      out.push(item)
     }
   }
   return out

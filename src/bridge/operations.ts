@@ -178,7 +178,7 @@ export function nextWork(client: BrokerClient, claim = true): Promise<Outcome> {
 }
 
 /** Asks the open page; its answer is captured data from the app. */
-function askPage(client: BrokerClient, request: Record<string, string>): Promise<Outcome> {
+function askPage(client: BrokerClient, request: Record<string, string | boolean>): Promise<Outcome> {
   return withBridge(async () => {
     const res = await client.post<Record<string, unknown>>('/v1/checks', request)
     if (res.status === 200) return done({ note: UNTRUSTED, ...res.body })
@@ -193,9 +193,11 @@ function askPage(client: BrokerClient, request: Record<string, string>): Promise
   })
 }
 
-export function checkIssue(client: BrokerClient, batchId: string, issueId: string): Promise<Outcome> {
+export function checkIssue(
+  client: BrokerClient, batchId: string, issueId: string, reproduce = false,
+): Promise<Outcome> {
   if (!isId(batchId) || !isId(issueId)) return Promise.resolve(refused('check refused: 422'))
-  return askPage(client, { kind: 'issue', batchId, issueId })
+  return askPage(client, { kind: 'issue', batchId, issueId, ...(reproduce ? { reproduce } : {}) })
 }
 
 export function selection(client: BrokerClient): Promise<Outcome> {
@@ -204,6 +206,7 @@ export function selection(client: BrokerClient): Promise<Outcome> {
 
 /** The state of one issue the agent worked on; what it did is said in its reply, not here. */
 export interface Report {
+  attempt?: number
   batchId: string
   issueId: string
   state: string
@@ -243,6 +246,7 @@ function resultOf(report: Report): FollowUp | string {
     id: `res_${resultId ?? randomBytes(9).toString('hex')}`,
     batchId,
     issueId,
+    ...(report.attempt === undefined ? {} : { attempt: report.attempt }),
     kind: 'result',
     actor: 'agent',
     createdAt: new Date().toISOString(),

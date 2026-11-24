@@ -81,7 +81,7 @@ export interface AgentIdentity {
   client: string
 }
 
-export function brokerClient(root: string, agent?: AgentIdentity): BrokerClient {
+export function brokerClient(root: string, agent?: AgentIdentity, signal?: AbortSignal): BrokerClient {
   async function send(method: string, path: string, value?: unknown): Promise<Response> {
     const bridge = readBridgeFile(root)
     if (!bridge) throw notRunning(root)
@@ -93,7 +93,7 @@ export function brokerClient(root: string, agent?: AgentIdentity): BrokerClient 
     if (value !== undefined) headers['content-type'] = 'application/json'
     try {
       return await fetch(`${bridge.url}${path}`, {
-        method,
+        method, signal, redirect: 'error',
         headers,
         body: value === undefined ? undefined : JSON.stringify(value),
       })

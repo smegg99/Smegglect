@@ -12,9 +12,12 @@ export default defineConfig({
     // `smegglect-bridge init` installs this skill into a project; the package ships it next to the CLI.
     name: 'smegglect-skill',
     generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'skills/codex/smegglect/SKILL.md',
+        source: readFileSync('.agents/skills/smegglect/SKILL.md', 'utf8') })
       this.emitFile({ type: 'asset', fileName: 'skills/smegglect/SKILL.md', source: readFileSync('.claude/skills/smegglect/SKILL.md', 'utf8') })
     },
   }],
+  ssr: { noExternal: ['magic-string', 'confbox'] },
   build: {
     ssr: true,
     target: 'node20',

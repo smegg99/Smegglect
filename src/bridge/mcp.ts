@@ -91,8 +91,8 @@ function registerPageTools(server: McpServer, client: BrokerClient): void {
       + ' Returns whether the target is on the page, its current bounds and properties,'
       + ' what changed since the report, and the A/B comparison where the issue has one.'
       + ' Use it after a change to see the result.',
-    inputSchema: issueInput,
-  }, ({ batch_id, issue_id }) => answer(client, operations.checkIssue(client, batch_id, issue_id)))
+    inputSchema: { ...issueInput, reproduce: z.boolean().optional() },
+  }, input => answer(client, operations.checkIssue(client, input.batch_id, input.issue_id, input.reproduce)))
 
   server.registerTool('get_selection', {
     description: 'What the person has selected in the open app page right now: the element description,'
@@ -103,6 +103,8 @@ function registerPageTools(server: McpServer, client: BrokerClient): void {
 }
 
 const reportInput = {
+  attempt: z.number().int().positive().optional()
+    .describe('Attempt number from next_work, required after Reopen.'),
   ...issueInput,
   state: z.enum(AGENT_STATES),
   summary: z.string().max(LIMITS.note).optional(),
@@ -125,6 +127,7 @@ function registerReportTool(server: McpServer, client: BrokerClient): void {
     batchId: input.batch_id,
     issueId: input.issue_id,
     state: input.state,
+    attempt: input.attempt,
     summary: input.summary,
     files: input.files,
     checks: input.checks,

@@ -38,7 +38,9 @@ the page: the person reads your replies and answers in this conversation.
    elements could have been the target and the nearest old ancestor still there. When the
    task was to remove or replace the target, `unavailable` with a resolving ancestor is the
    expected outcome; say so in the reply.
-5. Call `report_result` for every issue you were given, with the state only:
+5. Pass the attempt number from the work list to each result (CLI: `--attempt NUMBER`).
+   A reopened issue starts a new attempt. Read the reopen note before editing.
+   Call `report_result` for every issue you were given, with the state only:
    `needs-review` when done, `partial`, or `blocked`. For long work, `in-progress` first
    keeps the issue yours; if your session ends, it returns to the queue for another. It takes the issue out of the queue;
    an issue without a result stays open and comes back. Say what you changed per issue,
@@ -91,7 +93,8 @@ follow "How to use this batch" in `task.md`. Give the per-issue report in your r
   `blocked` and ask the person in your reply instead of guessing.
 - Measurements are rendered CSS pixels under the listed conditions; they describe the
   problem, they are not the fix. Do not hardcode them unless the task says so.
-- Find the source. When `source.quality` is `component`, start at `source.file`; owners
+- Find the source. For `exact`, open the app template at its line and column.
+  When `source.quality` is `component`, start at `source.file`; owners
   marked `(library)` or `(external)` are not edit locations. Otherwise search by label,
   test id, path and classes. Read the real component before editing and follow the
   repository's own conventions.

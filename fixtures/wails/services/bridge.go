@@ -24,7 +24,7 @@ const BridgeOrigin = "wails://wails"
 
 var (
 	bridgeURL  = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}$`)
-	bridgePath = regexp.MustCompile(`^/v1/[A-Za-z0-9_./-]*(\?[A-Za-z0-9_=&-]*)?$`)
+	bridgePath = regexp.MustCompile(`^/v1/[A-Za-z0-9_./-]*(\?[A-Za-z0-9_.=&-]*)?$`)
 )
 
 // ErrBridgeRequest means the window asked the bridge proxy for something the overlay never sends.

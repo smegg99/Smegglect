@@ -75,7 +75,13 @@ export function createFeed(limit = 200): Feed {
   }
 }
 
-const live = (value: unknown) => (value as { status?: unknown } | null)?.status === 'live'
+function live(value: unknown) {
+  const reading = value as {
+    status?: unknown, sameConditions?: boolean, verdict?: { status?: unknown }
+  } | null
+  return reading?.status === 'live' && reading.sameConditions !== false
+    && reading.verdict?.status !== 'unable-to-verify'
+}
 
 interface OpenPage {
   poll: PagePoll
@@ -158,7 +164,9 @@ export function createChecks(feed: Feed): Checks {
     connected: () => open(pages).length > 0,
     ask(request, sender) {
       const id = `chk_${randomBytes(9).toString('hex')}`
-      const order = ranked(pages, sender)
+      const candidates = ranked(pages, sender)
+      // A named setup action changes the UI in one app window. Other windows remain untouched.
+      const order = request.kind === 'issue' && request.reproduce ? candidates.slice(0, 1) : candidates
       if (!order.length) return Promise.resolve(null)
       return new Promise((done) => {
         pending.set(id, question(order, (answer) => {

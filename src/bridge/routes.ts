@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { ATTACHMENT_MAX_BYTES } from '../core/attachments'
 import type { CheckRequest, Numbered, PagePoll } from '../core/feed'
 import { parseFollowUp } from '../core/review'
+import { isObj } from '../core/shape'
 import { isId } from '../core/limits'
 import { VERSION } from '../core/version'
 import { param, type Call, type Caller } from './call'
@@ -28,7 +29,10 @@ function parseCheckRequest(input: unknown): CheckRequest | null {
   if (typeof input !== 'object' || input === null) return null
   const { kind, batchId, issueId } = input as Record<string, unknown>
   if (kind === 'selection') return { kind: 'selection' }
-  if (kind === 'issue' && isId(batchId) && isId(issueId)) return { kind: 'issue', batchId, issueId }
+  if (kind === 'issue' && isId(batchId) && isId(issueId)) {
+    const reproduce = (input as Record<string, unknown>).reproduce === true
+    return { kind, batchId, issueId, ...(reproduce ? { reproduce } : {}) }
+  }
   return null
 }
 
@@ -148,12 +152,26 @@ async function addFollowUp(call: Call) {
   if (!fields || fields.batchId !== batchId) throw new HttpError(422, 'invalid')
   if (fields.actor !== 'agent') throw new HttpError(403, 'wrong-actor')
   const followUp = parseFollowUp(input)
+  const key = followUp && issueKey(batchId, followUp.issueId, followUp.attempt)
+  const holder = key && call.parts.agents.holder(key)
+  if (holder && holder !== helloOf(call).id) throw new HttpError(409, 'claimed')
   const result: Put = followUp ? await call.parts.store.addFollowUp(followUp) : 'invalid'
   if (result === 'stored') call.parts.feed.emit({ kind: 'results', batchId })
   // An issue begun is its agent's, even one it looked at without taking.
-  if (followUp && result !== 'invalid' && followUp.state === 'in-progress') {
-    call.parts.agents.claim(helloOf(call).id, [issueKey(batchId, followUp.issueId)])
+  if (followUp && (result === 'stored' || result === 'duplicate') && followUp.state === 'in-progress') {
+    call.parts.agents.claim(helloOf(call).id, [issueKey(batchId, followUp.issueId, followUp.attempt)])
   }
+  sendJson(call.res, STATUS[result], { result })
+}
+
+async function decide(call: Call) {
+  const event = parseFollowUp(await readJson(call.req))
+  if (!event || event.batchId !== param(call, 'batchId')
+    || (event.kind !== 'accept' && event.kind !== 'reopen' && event.kind !== 'relink')) {
+      throw new HttpError(422, 'invalid')
+    }
+  const result = await call.parts.store.addFollowUp(event)
+  if (result === 'stored') call.parts.feed.emit({ kind: 'results', batchId: event.batchId })
   sendJson(call.res, STATUS[result], { result })
 }
 
@@ -199,7 +217,26 @@ async function getAttachment(call: Call) {
   call.res.end(file.bytes)
 }
 
+async function diagnostics({ res, parts }: Call) {
+  const pages = parts.checks.pages().length
+  const selection = pages ? (await parts.checks.ask({ kind: 'selection' }))?.value : null
+  const source = isObj(selection) && isObj(selection.source) ? selection.source.quality : undefined
+  const mapping = source === 'exact' || source === 'component' || source === 'visual-only'
+    ? source : 'unverified'
+  const claims = new Set<string>()
+  for (const batch of await parts.store.listBatches()) {
+    for (const issue of batch.issues) {
+      if (issue.state !== 'submitted' && issue.state !== 'in-progress') continue
+      const key = issueKey(batch.id, issue.id, issue.attempt)
+      if (parts.agents.holder(key)) claims.add(parts.agents.claimant(key) ?? 'other')
+    }
+  }
+  sendJson(res, 200, { root: dirname(parts.store.root), pages, mapping,
+    agent: { ...parts.agents.status(), claims: [...claims] } })
+}
+
 const ROUTES: Route[] = [
+  { method: 'GET', path: '/v1/diagnostics', caller: 'agent', handle: diagnostics },
   { method: 'GET', path: '/v1/health', caller: 'either', handle: health },
   { method: 'GET', path: '/v1/work', caller: 'agent', handle: work },
   { method: 'POST', path: '/v1/agents/hello', caller: 'agent', handle: agentHello },
@@ -215,6 +252,7 @@ const ROUTES: Route[] = [
   { method: 'GET', path: '/v1/batches/:batchId', caller: 'either', handle: getBatch },
   { method: 'GET', path: '/v1/batches/:batchId/issues/:issueId', caller: 'either', handle: getIssue },
   { method: 'GET', path: '/v1/batches/:batchId/followups', caller: 'either', handle: listFollowUps },
+  { method: 'POST', path: '/v1/batches/:batchId/decisions', caller: 'page', handle: decide },
   { method: 'POST', path: '/v1/batches/:batchId/followups', caller: 'agent', handle: addFollowUp },
   { method: 'GET', path: '/v1/batches/:batchId/attachments', caller: 'agent', handle: listImages },
   {
@@ -267,6 +305,8 @@ export async function dispatch(call: Omit<Call, 'params'>): Promise<void> {
   if (refusal.refuses(call.origin)) throw new HttpError(403, refusal.code)
   const routed = { ...call, params: match.params }
   // Any call an agent makes says it is there.
-  if (!call.origin) call.parts.agents.seen(helloOf(routed))
+  if (!call.origin && match.route.handle !== diagnostics && match.route.handle !== health) {
+    call.parts.agents.seen(helloOf(routed))
+  }
   await match.route.handle(routed)
 }
