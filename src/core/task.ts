@@ -4,6 +4,7 @@
 
 import { attachmentExtension } from './attachments'
 import { compare } from './compare'
+import { evaluateLayout } from './verdict'
 import { px } from './geometry'
 import type {
   Attachment, AxisRelation, Batch, CaptureConditions, ContextEntry, ElementDescriptor, FollowUp, Issue, Rect,
@@ -75,6 +76,8 @@ function location(source: SourceRef): string {
 
 function sourceText(source: SourceRef): string {
   const parts = [`${source.quality} via ${source.provenance}${location(source)}`]
+  if (source.renderedTag) parts.push(`rendered <${source.renderedTag}>`)
+  if (source.density) parts.push(`density=${quote(source.density)}`)
   if (source.component) parts.push(`component ${source.component}`)
   if (source.owners?.length) parts.push(`owners ${source.owners.join(' < ')}`)
   return parts.join(', ')
@@ -105,6 +108,11 @@ function evidenceLines(letter: string, ref: TargetRef, evidence: TargetEvidence)
   const out = [`- ${letter} bounds: ${rectText(evidence.bounds)} CSS px${transformed}`]
   if (evidence.members?.length) out.push(`- ${letter} members: ${evidence.members.map(rectText).join(' | ')}`)
   out.push(...sourceLines(letter, evidence))
+  for (const trace of evidence.styles ?? []) {
+    out.push(`- ${letter} observed ${trace.property}: ${trace.computed.join(', ')}`)
+    const matches = trace.declarations.join('; ') || 'unavailable'
+    out.push(`- Matching declarations (partial attribution): ${matches}`)
+  }
   if (ref.kind === 'dom') out.push(...elementLines(letter, ref.element))
   const properties = Object.entries(evidence.properties).map(([name, value]) => `${name}: ${value}`)
   if (properties.length) out.push(`- ${letter} computed: ${properties.join('; ')}`)
@@ -191,7 +199,9 @@ function followUpLine(followUp: FollowUp): string {
   const state = followUp.state ? ` ${followUp.state}` : ''
   // An agent's words are untrusted and quoted; a person's note is kept as written, on one line.
   const text = followUp.actor === 'agent' ? quote(followUp.text) : followUp.text.replace(/\n/g, ' ')
-  return `- ${followUp.createdAt} ${followUp.actor} ${followUp.kind}${state}: ${text}`
+  const attempt = followUp.attempt ? ` (attempt ${followUp.attempt})` : ''
+  const measurement = followUp.verdict ? ` Measured: ${JSON.stringify(followUp.verdict)}` : ''
+  return `- ${followUp.createdAt} ${followUp.actor} ${followUp.kind}${state}${attempt}: ${text}${measurement}`
 }
 
 function followUpLines(issue: Issue, followUps: readonly FollowUp[]): string[] {
@@ -205,6 +215,17 @@ function evidenceSection(issue: Issue, input: RenderInput): string[] {
   const { evidence, operands } = issue
   const out = [captureLine(evidence.capture), ...evidenceLines('A', operands.a, evidence.a)]
   if (evidence.b && operands.b) out.push(...evidenceLines('B', operands.b, evidence.b))
+  if (issue.intent.tolerance !== undefined) {
+    const captured = evaluateLayout(issue, evidence)
+    if (captured) out.push(
+      `- At capture: ${captured.status} (${captured.reason}); `
+      + `${captured.property}, observed ${captured.target ?? '?'}, `
+      + `expected ${captured.expected ?? '?'} CSS px.`,
+    )
+  }
+  for (const control of evidence.watched ?? []) {
+    out.push(`- Watch ${descriptor(control.element)}; protect: ${control.protect.join(', ') || 'none'}.`)
+  }
   const table = comparisonTable(issue, input.registry)
   if (table.length) out.push('', ...table, '')
   if (evidence.relation) out.push(...relationLines(evidence.relation))
@@ -219,6 +240,18 @@ function issueLines(issue: Issue, input: RenderInput): string[] {
   const name = input.registry.byId.get(intent.preset.id)?.label ?? intent.preset.id
   const task = intentSentence(issue, input.registry)
   const out = [`## ${issue.seq}. ${name} (${issue.id})`, '', `Task: ${task}`, '']
+  const regression = intent.regression
+  if (regression) {
+    out.push(`Layout rule ${regression.ruleId} (original ${regression.issueId}): ${regression.expected}`,
+      `Observed: ${JSON.stringify(regression.verdict)}`)
+  }
+  if (intent.reproduction) out.push(`Reproduce: ${JSON.stringify(intent.reproduction)}`)
+  const origin = issue.evidence.referenceCapture
+  if (origin) {
+    const from = origin.screen ?? origin.location
+    out.push(`Reference: ${intent.params.reference} value from ${from} (${origin.capturedAt}).`)
+  }
+  if (intent.tolerance !== undefined) out.push(`Layout check tolerance: ${intent.tolerance} CSS px.`)
   out.push(`Scope: ${SCOPE[intent.scope]}`)
   const keep = intent.constraints.map(constraint => KEEP[constraint])
   if (keep.length) out.push(`Keep: ${keep.join('; ')}.`)

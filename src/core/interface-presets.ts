@@ -8,6 +8,19 @@ const PADDINGS = ['padding-top', 'padding-right', 'padding-bottom', 'padding-lef
 
 export const INTERFACE: readonly PresetDef[] = [
   {
+    id: 'match-padding', version: 1, category: 'match', icon: 'padding',
+    applies: ['dom', 'group'], operands: 'reference',
+      compare: ['padding-top'], evidence: ['spacing'], note: 'none',
+  },
+  {
+    id: 'set-height', version: 1, category: 'size', icon: 'size',
+    applies: ['dom', 'group'], operands: 'single', evidence: ['box'], note: 'optional',
+  },
+  {
+    id: 'set-gap', version: 1, category: 'spacing', icon: 'spacing',
+    applies: ['group'], operands: 'group', evidence: ['box'], note: 'optional',
+  },
+  {
     id: 'edge-room',
     version: 1,
     category: 'spacing',

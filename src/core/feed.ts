@@ -2,7 +2,7 @@
 // Wire types of the bridge's page channel, shared by the broker and the page.
 
 export type CheckRequest =
-  | { kind: 'issue', batchId: string, issueId: string }
+  | { kind: 'issue', batchId: string, issueId: string, reproduce?: boolean }
   | { kind: 'selection' }
 
 export type FeedEvent =

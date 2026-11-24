@@ -39,7 +39,7 @@ export interface Step {
   outcome: Outcome
 }
 
-export type IntentPatch = Partial<Pick<Intent, 'note' | 'scope' | 'constraints' | 'params'>>
+export type IntentPatch = Partial<Pick<Intent, 'note' | 'scope' | 'constraints' | 'params' | 'locatorEdits'>>
 
 export function emptyDrafts(): Drafts {
   return { issues: [], undo: [], redo: [] }

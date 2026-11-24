@@ -136,6 +136,12 @@ const SENTENCES: Record<string, Sentence> = {
     + ` with member ${anchorNumber(issue)}, the anchor, which stays as it is.`,
   'match-height': `Make the height of A match the height of B. ${REFERENCE_STAYS}`,
   'match-width': `Make the width of A match the width of B. ${REFERENCE_STAYS}`,
+  'match-padding': 'Make the top padding of A match B.',
+  'set-height': ({ params }) => params.distance ? `Set the height of A to ${params.distance} CSS px.`
+    : 'Set the height of A.',
+  'set-gap': ({ params }) => params.distance
+    ? `Set the ${params.axis} edge-to-edge gap between the two controls to ${params.distance} CSS px.`
+    : 'Set the edge-to-edge gap between the two controls.',
   'equal-gaps': ({ params }) => {
     const axis = params.axis ?? 'horizontal'
     return `Make the ${axis} gaps between the group members equal. No member is the reference.`
@@ -241,6 +247,11 @@ function forEachMember(sentence: string, issue: Issue, def: PresetDef | undefine
 }
 
 export function intentSentence(issue: Issue, registry: PresetRegistry): string {
+  const expected = issue.intent.regression?.expected
+  if (expected === 'stack') return 'Stack A above B with both labels fully visible at the reported viewport.'
+  if (expected === 'align') {
+    return 'Align the top edge of A with the protected top edge of B at this viewport.'
+  }
   const def = registry.byId.get(issue.intent.preset.id)
   return forEachMember(presetSentence(issue, def), issue, def)
 }

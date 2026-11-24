@@ -60,6 +60,8 @@ export type TargetKind = TargetRef['kind']
 export type SourceQuality = 'exact' | 'component' | 'visual-only'
 
 export interface SourceRef {
+  density?: string
+  renderedTag?: string
   quality: SourceQuality
   /** Which mechanism produced it, e.g. `vue-instance`, `vite-transform`, `none`. */
   provenance: string
@@ -72,7 +74,17 @@ export interface SourceRef {
   owners?: string[]
 }
 
+export type MeasurementProperty = 'width' | 'height' | 'padding' | 'gap'
+
+export interface StyleTrace {
+  property: MeasurementProperty
+  computed: string[]
+  /** Matching declarations are possible contributors. CSSOM does not identify the cascade winner. */
+  declarations: string[]
+}
+
 export interface TargetEvidence {
+  styles?: StyleTrace[]
   /** Rendered bounds in the capture frame; for groups the union. */
   bounds: Rect
   members?: Rect[]
@@ -134,7 +146,26 @@ export const CONSTRAINTS = [
 
 export type ConstraintId = typeof CONSTRAINTS[number]
 
+export interface LocatorEdit {
+  member?: number
+  at: string
+  side: 'a' | 'b'
+  element: ElementDescriptor
+  baseline?: { bounds: Rect, properties: Record<string, string>, capture: CaptureConditions }
+}
+
+export interface Reproduction {
+  action: string
+  params?: Record<string, string | number | boolean>
+}
+
 export interface Intent {
+  regression?: { ruleId: string, issueId: string, expected: string,
+    verdict: import('./verdict').LayoutVerdict }
+  reproduction?: Reproduction
+  locatorEdits?: LocatorEdit[]
+  /** Maximum deviation in CSS pixels for this layout check. */
+  tolerance?: number
   preset: { id: string, version: number }
   /** Preset choices, e.g. `edge: left`, `outcome: smaller`. */
   params: Record<string, string>
@@ -150,7 +181,22 @@ export interface Operands {
   b?: TargetRef
 }
 
+export interface WatchedControl {
+  element: ElementDescriptor
+  bounds: Rect
+  parent?: { element: ElementDescriptor, bounds: Rect }
+  protect: (keyof Rect)[]
+}
+
+export interface PinnedReference {
+  element: ElementDescriptor
+  capture: CaptureConditions
+  evidence: TargetEvidence
+}
+
 export interface Evidence {
+  referenceCapture?: CaptureConditions
+  watched?: WatchedControl[]
   capture: CaptureConditions
   a: TargetEvidence
   b?: TargetEvidence
@@ -186,6 +232,8 @@ export interface Attachment {
 }
 
 /** One line of the activity history. Text is rendered from these fields, never stored as prose. */
+export type AgentKind = 'claude' | 'codex' | 'other'
+
 export interface HistoryEvent {
   id: string
   project: string
@@ -217,7 +265,7 @@ export interface HistoryEvent {
   /** answered: the state the agent gave; never its text. */
   state?: AgentState
   /** taken, checked, answered: which agent, as a word. */
-  agent?: 'claude' | 'other'
+  agent?: AgentKind
 }
 
 /** What an agent may claim about an issue it was given. */
@@ -238,7 +286,10 @@ export interface FollowUp {
   id: string
   batchId: string
   issueId: string
-  kind: 'note' | 'result'
+  kind: 'note' | 'result' | 'accept' | 'reopen' | 'relink'
+  locatorEdit?: LocatorEdit
+  attempt?: number
+  verdict?: import('./verdict').LayoutVerdict
   actor: 'human' | 'agent'
   createdAt: string
   text: string
