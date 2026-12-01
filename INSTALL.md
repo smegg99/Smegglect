@@ -1,28 +1,17 @@
 # Adding Smegglect to an app
 
-These steps are written for a coding agent (Claude Code or another) asked to add Smegglect to the app in the
-current project. A person can follow them too.
+## 1. Choose the integration
 
-Smegglect is a development-only overlay: the person points at problems in the running app, and the issues
-go to Claude Code through a local bridge. It is never part of a production build.
+- **Nuxt** uses the module in `nuxt.config.ts`.
+- **Vite** uses the plugin in `vite.config.*`.
+- **Wails v3** uses a build tag and a local bridge. See the [Wails setup](https://github.com/smegg99/Smegglect/blob/main/GUIDE.md#wails).
+- **Other bundlers** can import `mount()` behind a build-time development flag.
 
-## 1. Find the stack
-
-Look at the project's files and pick one path:
-
-- `nuxt.config.ts` or `nuxt.config.js`: the **Nuxt** module.
-- Any other `vite.config.*`: the **Vite** plugin. It adds the overlay to any page the dev server serves;
-  component names and files come from Vue apps (tested with Vue 3 and plain pages).
-- A Wails v3 app (`go.mod` requires `github.com/wailsapp/wails/v3`): follow the Wails section of the guide,
-  https://lect.smegg.me/guide.md. It needs Go changes; show the person the plan before making them.
-- Anything else: `mount()` behind a build-time development flag (step 3).
-
-In a monorepo, configure the package that serves the interface, and run step 4 in the folder where the person
-runs Claude Code (usually the repository root).
+In a monorepo, install Smegglect in the package that serves the UI. Run the client setup from the project root.
 
 ## 2. Install
 
-Use the package manager the lockfile names:
+Use the package manager for your project.
 
 | Lockfile | Command |
 |---|---|
@@ -31,8 +20,7 @@ Use the package manager the lockfile names:
 | `yarn.lock` | `yarn add -D smegglect @modelcontextprotocol/sdk zod` |
 | `package-lock.json`, or none | `npm install -D smegglect @modelcontextprotocol/sdk zod` |
 
-`@modelcontextprotocol/sdk` and `zod` are only for the Claude Code bridge; leave them out if the person does
-not use Claude Code. Smegglect needs Node.js 20 or newer, and Vite 6 or newer for the plugin.
+`@modelcontextprotocol/sdk` and `zod` are optional dependencies for MCP. The overlay can also run on its own. Smegglect needs Node.js 20 or newer, and Vite 6 or newer for the plugin.
 
 ## 3. Configure
 
@@ -61,7 +49,7 @@ export default defineNuxtConfig({
 })
 ```
 
-Both are active on the dev server only. Leave out `bridge: true` when the person does not use Claude Code.
+Both are active on the dev server only. Leave out `bridge: true` for copy and ZIP export only.
 
 Any other setup, in the app's entry module:
 
@@ -75,9 +63,9 @@ if (import.meta.env.DEV) {
 Use the bundler's own build-time development flag. A runtime check alone (a URL parameter, `localStorage`)
 would still ship the overlay in the production bundle.
 
-## 4. Connect Claude Code
+## 4. Connect the agent
 
-In the folder where the person runs Claude Code:
+For Claude Code, run this command in the project root.
 
 ```sh
 npx smegglect-bridge init
@@ -87,17 +75,23 @@ It adds the `smegglect` server to `.mcp.json` (other servers stay), installs the
 `.claude/skills/smegglect/`, and adds `.smegglect/` to `.gitignore`. A Claude Code session that was already
 running must be restarted to load the new tools.
 
+For Codex, run the following command in the project. It uses the installed local CLI and writes the
+repository skill to `.agents/skills/smegglect/SKILL.md`. Run both setup commands to enable both clients.
+
+```sh
+npx smegglect-bridge init --agent codex
+```
+
+Start Codex in the trusted project and invoke `$smegglect`. Project MCP settings live in
+`.codex/config.toml`. If another server already uses the name `smegglect`, rename or remove its table
+before rerunning setup. [Codex MCP](https://developers.openai.com/codex/mcp/)
+and [repository skills](https://developers.openai.com/codex/skills/).
+
 ## 5. Check
 
-Start the dev server. With `bridge: true` it prints `smegglect: agent bridge on http://127.0.0.1:...`. Ask the
-person to open the app: a paw sits at the bottom edge of the page. With the app open, `npx smegglect-bridge
-work` in the folder from step 4 prints the open work as JSON, which proves the link.
+Start the dev server. With `bridge: true` it prints the local bridge address. Open the app, click the
+paw, and pick an element. From the project root, check the broker, connected page,
+and source mapping with `npx smegglect-bridge doctor`. Add `--json` for machine-readable output.
 
-## 6. Tell the person how to use it
-
-1. Click the paw at the bottom of the app.
-2. **Pick** and click an element, or **Region** and drag around several.
-3. Choose what is wrong from the list, add a note, and press **Add issue**.
-4. Open **Issues**, press **Send to Claude**, then type `/smegglect` in Claude Code.
-
-Change nothing else: no app code beyond the configuration above, and never commit `.smegglect/`.
+Choose a preset or write a note, click **Add issue**, then **Issues** and **Send**. Open `/smegglect` in
+Claude Code or `$smegglect` in Codex to claim the report.

@@ -1,33 +1,13 @@
 # Smegglect guide
 
-The full reference. The [README](README.md) has the short version; [INSTALL.md](INSTALL.md) is the setup
-written for a coding agent.
+See [Installation](INSTALL.md) for project setup.
 
-## What It Does
+## Inspector
 
-`mount()` adds one `<smegglect-root>` element with an open shadow root to the page and
-nothing else: no global styles, fonts or attributes on your elements, and no network
-requests unless you turn the agent bridge on. The overlay is a cat's paw on an edge of the
-page. It unfolds a toolbar (Pick, Region, Measure, Undo, Redo, Show, Issues, Settings,
-More) and, out of that toolbar, a drawer as wide as it with the tabs Element, Issues,
-History and Settings. Drag the paw to another edge and the toolbar and the drawer go with
-it; fold the paw and the drawer slides back in, and out again at the same tab when you
-unfold it.
-
-While picking, the next click selects an element instead of activating it; your page gets
-every other event. With Measure on, the overlay shows sizes, paddings, margins and the
-distance to the selection, and a click picks a margin, a padding or the gap between two
-elements. Each issue stays on the page as a numbered plate above its target until you send
-it.
-
-With the agent bridge, Send to Claude hands the issues to a local broker. Claude Code
-reads them through the bridge's MCP server or its `smegglect-bridge` commands, fixes them,
-checks each one on the open page and reports back, and the Issues tab shows where each
-report stands. Without the bridge, Copy prompt or the downloaded `task.md` is the hand-off.
-
-Smegglect ships in no production build. The Vite plugin and the Nuxt module include it on
-the dev server only, or in a build when you set `debug` at build time; nothing in a built
-page can switch it on.
+Click the paw to open the toolbar. Drag it to another edge to move the toolbar and inspector together.
+The **Element** tab shows the selection, measurements and issue presets. The preset pane scrolls above
+the issue form. **Issues** holds drafts, sent reports and saved layout checks. **History** records edits
+and submissions.
 
 ### Workflow
 
@@ -40,17 +20,17 @@ page can switch it on.
    The rectangle is not kept: one element becomes a plain selection and more become a
    group, as picking them would, so the selection stays on them when the page scrolls or
    a resize reflows it. A region that holds no element selects the one it is drawn on,
-   such as a canvas. Claude gets each member's component and file.
-2. The Element tab names the selection and shows its measurements. Under them is the tree
-   of issue types: Size and space, Fit, Alignment, Look, Behaviour and access, Differs
-   from another and Other, from "text clipped", "unnecessary ellipsis" and "too small to
-   tap" to "should be another control", "not from the design system" and "should go".
+   such as a canvas. The agent gets each member's component and file.
+2. The Element tab names the selection and shows its measurements. Choose an issue type
+   from the preset tree, such as **Text clipped** or **Unnecessary ellipsis**.
    Types that compare two elements ask for B, the reference, on the page.
 3. Write what is wrong in the note, paste a screenshot with Ctrl+V if it helps, and press
-   Add issue (Ctrl+Enter): the Issues tab and key light up once. The same issue twice is
-   refused; Undo (Alt+Shift+Z) takes the last change back.
-4. The Issues tab lists everything by page. Send to Claude, Copy prompt or Download .zip
-   freezes the issues into a report; new ones start the next.
+   Add issue (Ctrl+Enter): the Issues tab and key light up once, and the selection is
+   cleared for the next pick. The same issue twice is refused; Undo (Alt+Shift+Z) takes
+   the last change back.
+4. The Issues tab lists everything by page. Send, Copy prompt or Download .zip
+   freezes the issues into a report. New issues start the next report. After copying or
+   downloading, Send stays available until the bridge receives that report.
 5. The History tab shows what was added, edited, deleted, undone, copied and sent.
 
 Escape steps back one level at a time. Opening an issue never navigates or scrolls your
@@ -68,7 +48,7 @@ re-renders the selected element, the selection moves onto the new one.
 - [x] Wails v3.1.0 on Linux, WebKitGTK 6.0: dev server, packaged debug and release builds
 - [x] Open shadow roots, teleported content, top-layer popovers, native modal dialogs
 - [x] Views kept mounted behind `v-show`: their issues hide with them
-- [ ] Exact template line and column mapping (only component-level ownership)
+- [x] App template file, line and column for instrumented Vue component calls in Vite and Nuxt dev
 - [ ] Contents of closed shadow roots, cross-origin frames and canvas (select them whole
       and say which part in the note)
 - [ ] Playwright WebKit (cannot launch on the development host)
@@ -176,6 +156,68 @@ Run the broker beside the app with its origin admitted:
 npx smegglect-bridge serve --root . --origin wails://wails
 ```
 
+## Measured layout review
+
+To compare two controls, pick the one to change (A), choose **Match height**, then click the reference (B).
+Use **Swap target and reference** to switch them. Pick a gap to enter a distance, or select several
+controls on one axis to distribute them evenly.
+
+While picking, cycle through the pointer's ancestors with `[` and `]` or Alt+wheel. Click to confirm.
+Drag the selection handle or nudge it with arrow keys. Enter confirms a keyboard preview and Escape cancels.
+Snapping a height to another control records that control as B. **Everywhere this component is used**
+outlines visible instances when the provider can identify them. **Watch nearby controls** records other
+geometry and lets you protect a neighbour's size.
+
+**Pin reference** stores a descriptor, source and measurements on this project and browser origin. On
+another screen choose the captured value or request a live reading. The latter requires the original view
+at compatible capture conditions. In **Measurements**, open a width, height, padding or gap to inspect
+computed values and matching CSS declarations. Opened explanations accompany the issue. In Vue dev builds
+the source can include a template call site and literal density. A component or visual-only result indicates
+the most specific mapping available for that selection.
+
+The issue detail shows the agent result, measured verdict and human decision. For a 40 px reference, reducing both
+controls to 32 px fails. A 39.5 px target passes at the default tolerance of 1 CSS px. Check again after editing, then **Accept** or **Reopen**. A reopened attempt carries the
+note and original evidence. **Relink** previews candidates or lets you pick a replacement. Confirming changes
+the locator. **Rebaseline** separately captures new measurements.
+
+After accepting a measurable issue, choose **Keep as layout check**. Under **Issues → Layout checks**,
+rename, enable, remove or rerun it. Checks are stored per project in this browser. Add a viewport and choose
+the original relation, top alignment or vertical stacking. Open a second project view at that actual size
+to check both in one run. Capture a baseline at the new width when prompted. Vite and Nuxt hot updates
+rerun enabled checks in matching windows. **Report regression** sends a continuing failure once.
+
+A development-only client module can return `actions` in its mount options. For example:
+
+```ts
+export default () => ({
+  actions: [{
+    id: 'open-input-settings-pl',
+    label: 'Open input settings in Polish',
+    async run(params, signal) {
+      await openSettings({ language: 'pl', signal })
+    },
+  }],
+})
+```
+
+Here `openSettings` is the host's function. Resolve when the controls are ready and honour the abort signal.
+Choose the action in the issue form. The agent can request it with `check --reproduce` or the MCP
+`check_issue` tool. A default live check only measures.
+
+## Codex
+
+```sh
+npm install -D @modelcontextprotocol/sdk zod
+npx smegglect-bridge init --agent codex
+npx smegglect-bridge doctor
+npx smegglect-bridge doctor --json
+```
+
+Open Codex in the trusted project and invoke `$smegglect`. The installed project skill uses the same broker,
+work claims, evidence and reports as Claude Code. Each reopened attempt has its own claim. The diagnostic
+reports the project, package, optional dependencies, client configuration, broker, live page, selected
+source and observed agent activity. With the bridge disabled, copying and downloading remain available.
+
 ## Claude Code
 
 Set it up once, in the project folder:
@@ -190,23 +232,9 @@ to `.claude/skills/smegglect/SKILL.md`, adds `.smegglect/` to `.gitignore`, and 
 plugin line. With `bridge: true` in the Vite plugin or the Nuxt module, the dev server
 starts the broker when it starts listening and stops it when it closes.
 
-Then report issues, press Send to Claude, and type `/smegglect` in Claude Code in the same
-folder. Claude takes the open issues, fixes them, checks each one on the open page, says
-what it did in the terminal, and keeps listening for the next report. The line above Send
-to Claude says whether anyone is listening or working ("Claude is all ears", "Claude is on
-it", "Claude stepped out 5 min ago", "Nobody is listening yet. Run /smegglect in Claude
-Code"), and each sent
-report shows where it stands ("Waiting for an agent", "Claude Code has it", "Done, see the
-agent's terminal").
-
-Each sent issue shows its own state: Waiting, Claude has it, Working on it, Fixed: check
-it, Partly fixed, Blocked: see the terminal, or Stalled when Claude went quiet. When Claude
-checks an issue on the page, its target pulses and the line says "Claude is checking issue
-3". A result raises a toast ("Claude fixed issue 3: check it", with Show on page when the
-target is on this page; several at once are summed up), and History lists each step:
-Claude took the report, checked issue 3, marked issue 3 fixed. Only these fixed words
-reach the page, never what Claude writes, and "Show the agent's status" in Settings turns
-all of it off.
+Send a report from **Issues**, then run `/smegglect` in Claude Code from the project folder.
+The overlay shows who claimed each issue, whether the page was checked, and which results are ready
+for review. Turn off **Show the agent's status** in Settings to hide progress notifications.
 
 ## Showcase
 
@@ -275,9 +303,9 @@ it.
 <summary><b>Agent bridge reference</b></summary>
 
 The broker, the MCP server (`--root .` in `.mcp.json`), `smegglect-bridge wait` and the
-page's source paths meet in one folder, the bridge root: by default the nearest folder from
-the dev server's root upward whose `.mcp.json` has the smegglect server, else the dev
-server's root. With the app in `frontend/`, running `init` in the project folder is enough;
+page's source paths meet in the bridge root. The adapters look up the tree for the project's
+Claude or Codex server configuration or the Wails frontend's parent, then use the local
+installation or dev-server root. With the app in `frontend/`, running `init` in the project folder is enough;
 the plugin and the module take `bridgeRoot` to choose another. A broker already running
 for the project is reused, and a second dev server admits its own origins to it.
 
@@ -336,7 +364,10 @@ just typecheck        # vue-tsc
 just i18n-check       # locale sources valid, generated bundles current
 ```
 
-The tests and the consumer apps they run against are kept outside this repository.
+Run `just toolbar` to try the layout checks on the Input and Output controls at
+`http://127.0.0.1:5283`. Open `/fields` for the Vuetify example. `just toolbar-test` runs the
+integration tests in disposable projects. The Wails fixture also ships in this repository.
+The broader test suite and its playground are local to the contributor checkout.
 
 `VERSION` holds the version; `just set-version 0.1.1` writes it and `package.json`.
 Locale sources live in `i18n/locales/{en,pl}`; `just i18n` regenerates the overlay

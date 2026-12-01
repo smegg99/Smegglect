@@ -6,7 +6,7 @@
 </h1>
 
 <p align="center">
-  Point at what is wrong in your running app, say what is wrong, and hand it to Claude Code.
+  Inspect and report layout issues in a running web or Wails app.
 </p>
 
 <p align="center">
@@ -16,26 +16,26 @@
 </p>
 
 <p align="center">
-  <a href="https://lect.smegg.me/demo.mp4"><b>Watch the full-quality demo (MP4, 1:41)</b></a>
+  <a href="https://lect.smegg.me/demo.mp4"><b>Watch the demo (MP4, 1:41)</b></a>
 </p>
 
-Smegglect is an overlay for your app's dev server: a Vite or Nuxt app, a plain page, or a Wails desktop app.
-Pick an element or drag a region, say what is wrong, and send it. Claude Code fixes it in your source,
-checks it on the open page, and you watch each issue go from "Claude has it" to "Fixed: check it".
+## Review a layout
 
-## Set up
+Pick an element or drag a region. Smegglect records its size, position and, in supported Vue dev builds,
+the template file and line. Add a note or choose a preset. For example, pick **Match height** on one
+button and click the button it should match.
 
-Easiest: ask your coding agent, in your project folder:
+Open **Issues** to send the report to Claude Code or Codex, copy it, or download a ZIP. After an edit,
+**Check layout** measures both buttons again. It flags a change to the reference button, even if their
+heights now match. Accept the fix, reopen it with a note, or keep it as a layout check for future edits.
 
-```text
-Add Smegglect to this app, following https://lect.smegg.me/install.md
-```
+## Install
 
-By hand, for a Vite app:
+Smegglect requires Node.js 20 or newer. The plugin supports Vite 6 or newer and the module supports
+Nuxt 3.15 or newer. For a Vite app with the local bridge, install the development dependencies:
 
 ```sh
 npm install -D smegglect @modelcontextprotocol/sdk zod
-npx smegglect-bridge init
 ```
 
 ```ts
@@ -48,29 +48,21 @@ export default defineConfig({
 });
 ```
 
-For Nuxt, add `modules: ['smegglect/nuxt']` and `smegglect: { project: { id: 'my-app' }, bridge: true }`
-to `nuxt.config.ts` instead. Smegglect runs on the dev server only; a production build does not contain it.
+Run the setup command for your client from the project root, then start the app's dev server.
 
-## Use
+| Client | Project setup | Command in the client |
+|---|---|---|
+| Claude Code | `npx smegglect-bridge init` | `/smegglect` |
+| Codex | `npx smegglect-bridge init --agent codex` | `$smegglect` |
 
-1. Open your app on the dev server and click the paw at the bottom.
-2. Press **Pick** and click an element, or **Region** and drag around several.
-3. Choose what is wrong from the list, add a note if it helps, and press **Add issue**.
-4. Open **Issues** and press **Send to Claude**. In Claude Code, in the same folder, type `/smegglect`.
+Click the paw to open the inspector. For copy and ZIP export alone, install just `smegglect` and
+omit `bridge: true`. The Vite and Nuxt integrations exclude the overlay from production builds by default.
 
-No Claude Code? **Copy prompt** or **Download .zip** gives any agent or developer the same report.
+[Nuxt, plain HTML and Wails setup](https://github.com/smegg99/Smegglect/blob/main/INSTALL.md) |
+[Measurements, saved checks and shortcuts](https://github.com/smegg99/Smegglect/blob/main/GUIDE.md)
 
-## Good to know
-
-- Needs Node.js 20 or newer, and Vite 6 or newer for the plugin (Nuxt 3.15 or newer for the module).
-- Tested in Chromium and Firefox, with Vue 3, Nuxt 4 and plain pages, and with Wails v3 on Linux.
-  Windows and macOS webviews are not tested yet.
-- It records what you point at: element names, sizes, the component and file that render it. Never input
-  values or query strings; secret-looking text is masked. Nothing leaves your machine.
-
-Everything else (every option, the keys, Wails, the agent bridge, security details, development) is in
-[GUIDE.md](https://github.com/smegg99/Smegglect/blob/main/GUIDE.md).
+Tested in Chromium, Firefox and Wails v3 on Linux with WebKitGTK. Windows and macOS WebViews are unverified.
 
 ## License
 
-GNU Affero General Public License v3.0 only. See [LICENSE](https://github.com/smegg99/Smegglect/blob/main/LICENSE).
+[GNU Affero General Public License v3.0 only](https://github.com/smegg99/Smegglect/blob/main/LICENSE).
