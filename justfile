@@ -52,9 +52,19 @@ pack: build
     rm -f fixtures/pack/smegglect.tgz
     bun pm pack --filename fixtures/pack/smegglect.tgz --quiet
 
+# Run the internal tuner toolbar with the freshly packed overlay and local broker.
+toolbar: pack
+    node scripts/install-fixture.mjs fixtures/toolbar
+    cd fixtures/toolbar && bun run dev --force
+
+# Test layout checks, source mapping and bridge clients in the toolbar fixture.
+toolbar-test: pack
+    node scripts/install-fixture.mjs fixtures/toolbar
+    node fixtures/toolbar/test.mjs
+
 # Reinstall the packed library into every consumer fixture from that tarball only.
 fixtures: pack
-    for f in vite-vue nuxt plain wails/frontend; do (cd fixtures/$f && rm -rf node_modules/smegglect node_modules/.vite .nuxt bun.lock && bun install --silent); done
+    for f in vite-vue nuxt plain wails/frontend; do node scripts/install-fixture.mjs fixtures/$f; done
 
 # Run the consumer fixtures (Vite, Nuxt, plain page) in Chromium and Firefox.
 fixtures-test: fixtures
@@ -112,7 +122,7 @@ check-version:
     node scripts/sync-version.mjs --check
 
 # Run every repository check.
-check: check-version i18n-check lint typecheck test bridge-test e2e fixtures-test release-check wails-bindings-check wails-test wails-release-check
+check: check-version i18n-check lint typecheck test bridge-test e2e fixtures-test release-check wails-bindings-check wails-test wails-release-check toolbar-test
 
 # Publish VERSION to npm with an npm token, asked for and not shown; npm rebuilds dist first.
 publish: check-version

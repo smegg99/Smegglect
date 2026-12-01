@@ -12,7 +12,7 @@ export default ts.config(
   {
     ignores: [
       'dist/**', 'node_modules/**', 'test-results/**', 'playwright-report/**', '**/generated/**', '.smegglect/**',
-      'fixtures/**/node_modules/**', 'fixtures/**/.nuxt/**', 'fixtures/**/.output/**', 'fixtures/**/dist/**',
+      'fixtures/**/.vite/**', 'fixtures/**/node_modules/**', 'fixtures/**/.nuxt/**', 'fixtures/**/.output/**', 'fixtures/**/dist/**',
       'fixtures/**/dist-debug/**', 'fixtures/**/bin/**', 'fixtures/**/bindings/**', 'fixtures/pack/**',
       'showcase/node_modules/**', 'showcase/.nuxt/**', 'showcase/.output/**', 'release/**',
     ],

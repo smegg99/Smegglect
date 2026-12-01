@@ -1,0 +1,17 @@
+{
+  "name": "smegglect-toolbar-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite"
+  },
+  "dependencies": {
+    "smegglect": "file:../pack/smegglect.tgz",
+    "vue": "3.5.45",
+    "vuetify": "4.3.1"
+  },
+  "devDependencies": {
+    "vite": "8.3.8",
+    "@vitejs/plugin-vue": "6.0.11"
+  }
+}

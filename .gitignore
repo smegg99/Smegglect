@@ -8,11 +8,11 @@ playwright-report/
 # Runtime data written by the optional bridge.
 .smegglect/
 *.tgz
-# Tests, the apps they run against and working notes stay out of the repository. The Wails app stays:
-# the guide points to it as the example.
+# Local test suites and working notes. The Wails and toolbar fixtures are shared.
 /tests/
 /fixtures/*
 !/fixtures/wails/
+!/fixtures/toolbar/
 /fixtures/wails/**/*_test.go
 /fixtures/wails/bin/
 # Its lockfile: the packed tarball changes on every build, so it reinstalls each time.
@@ -30,3 +30,10 @@ playwright-report/
 showcase/.nuxt/
 showcase/.output/
 showcase/bun.lock
+fixtures/toolbar/bun.lock
+fixtures/toolbar/.run-*/
+fixtures/toolbar/.vite/
+fixtures/toolbar/.agents/
+fixtures/toolbar/.codex/
+fixtures/toolbar/.mcp.json
+fixtures/toolbar/.claude/
