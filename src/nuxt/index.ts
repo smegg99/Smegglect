@@ -2,11 +2,12 @@
 // Nuxt module: a client-only plugin in `nuxt dev`, or in a build only when `debug` is set at build time.
 
 import type { Server } from 'node:http'
-import { addPluginTemplate, defineNuxtModule, updateTemplates, useLogger } from '@nuxt/kit'
+import { addPluginTemplate, addVitePlugin, defineNuxtModule, updateTemplates, useLogger } from '@nuxt/kit'
 import type { Nuxt } from '@nuxt/schema'
 import { bridgeRootFor } from '../bridge/bridge-root'
 import { devBridge, loopbackOrigins, type BridgeLink, type DevBridge } from '../bridge/dev-bridge'
 import { ID_BODY, isId } from '../core/limits'
+import { templateSites } from '../vite/template'
 import { git } from '../vite/git'
 
 export interface ModuleOptions {
@@ -68,6 +69,8 @@ function pluginSource(
     `  options.context = [routeContext(router)]`,
     `  options.screen = routeScreen(router)`,
     `  const instance = mount(options)`,
+    `  import.meta.hot?.on('vite:beforeUpdate', instance.engine.rules.beforeUpdate)`,
+    `  if (import.meta.hot) import.meta.hot.on('vite:afterUpdate', () => instance.engine.rules.hot())`,
     `  if (import.meta.hot) import.meta.hot.dispose(() => instance.destroy())`,
     `})`,
   ].filter(Boolean).join('\n')
@@ -84,6 +87,10 @@ export default defineNuxtModule<ModuleOptions>({
     const hasProvider = Object.keys(provider).length > 0
     // Source files read relative to the bridge root, where the agent works.
     const bridgeRoot = bridgeRootFor(nuxt.options.rootDir, options.bridgeRoot)
+    if (nuxt.options.dev && options.vue !== false) addVitePlugin({
+      name: 'smegglect-template', enforce: 'pre',
+      transform: (code, id) => templateSites(code, id, bridgeRoot),
+    }, { server: false })
     const linkOf = options.bridge && nuxt.options.dev ? bridgeWithServer(nuxt, bridgeRoot) : () => null
     addPluginTemplate({
       filename: PLUGIN,

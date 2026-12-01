@@ -5,9 +5,12 @@ import type { SourceRef } from '../core/model'
 import { cleanText } from '../core/redact'
 import type { ContextProvider, SourceProvider } from '../dom/providers'
 
+type TemplateSite = Pick<SourceRef, 'file' | 'line' | 'column' | 'component' | 'density'>
+
 /** The subset of a Vue 3 component instance this provider reads. Version-sensitive by nature. */
 interface Instance {
   type?: { __file?: unknown, __name?: unknown, name?: unknown }
+  vnode?: { el?: Element, __smegglectSite?: TemplateSite }
   parent?: Instance | null
 }
 
@@ -72,16 +75,39 @@ export function relativeFile(file: string, root: string | undefined): string | u
 export function vueSource(options: VueSourceOptions = {}): SourceProvider {
   return {
     name: 'vue',
+    instances(element) {
+      let owner = instanceOf(element)
+      while (owner && !owner.vnode?.__smegglectSite) {
+        const file = owner.type?.__file
+        if (typeof file === 'string' && relativeFile(file, options.root)) break
+        owner = owner.parent ?? null
+      }
+      if (!owner?.type) return null
+      const roots = new Set<Element>()
+      const nodes = element.ownerDocument.getElementsByTagName('*')
+      for (const node of nodes) {
+        const nearest = '__vueParentComponent' in node ? node.__vueParentComponent : null
+        if (!isInstance(nearest)) continue
+        let inst: Instance | null | undefined = nearest
+        while (inst && inst.type !== owner.type) inst = inst.parent
+        const el = inst?.vnode?.el
+        if (el?.nodeType === 1 && !roots.has(el) && el.getClientRects().length
+          && el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) roots.add(el)
+      }
+      return roots.size ? [...roots] : null
+    },
     source(element): SourceRef | null {
       const start = instanceOf(element)
       if (!start) return null
       const owners: string[] = []
+      let site: NonNullable<Instance['vnode']>['__smegglectSite']
       let user: { name: string, file: string } | null = null
       for (
         let inst: Instance | null | undefined = start, depth = 0;
         inst && depth < 32;
         inst = inst.parent, depth++
       ) {
+        site ??= inst.vnode?.__smegglectSite
         const name = nameOf(inst)
         if (!name) continue
         const raw = typeof inst.type?.__file === 'string' ? inst.type.__file : undefined
@@ -92,6 +118,10 @@ export function vueSource(options: VueSourceOptions = {}): SourceProvider {
         if (!user && file) user = { name, file }
       }
       // Without a project file there is no honest edit location; the caller falls back to visual-only.
+      if (site?.file && site.line && site.column) return {
+        quality: 'exact', provenance: 'vue-template', file: site.file, line: site.line, column: site.column,
+        component: site.component, density: site.density, renderedTag: element.localName, owners,
+      }
       if (!user) return null
       return {
         quality: 'component',

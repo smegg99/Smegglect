@@ -7,6 +7,7 @@ import { BRIDGE_FILE, readBridgeFile } from '../bridge/bridge-file'
 import { bridgeRootFor } from '../bridge/bridge-root'
 import { devBridge, loopbackOrigins, type DevBridge } from '../bridge/dev-bridge'
 import { ID_BODY, isId } from '../core/limits'
+import { templateSites } from './template'
 import { git } from './git'
 
 export interface SmegglectPluginOptions {
@@ -73,6 +74,8 @@ function clientModule(options: SmegglectPluginOptions, config: ResolvedConfig, b
     options.client ? `Object.assign(options, await client())` : '',
     `const instance = mount(options)`,
     // HMR replaces this module; the old overlay goes first, so the new one mounts once.
+    `import.meta.hot?.on('vite:beforeUpdate', instance.engine.rules.beforeUpdate)`,
+    `if (import.meta.hot) import.meta.hot.on('vite:afterUpdate', () => instance.engine.rules.hot())`,
     `if (import.meta.hot) import.meta.hot.dispose(() => instance.destroy())`,
   ].filter(Boolean).join('\n')
 }
@@ -135,6 +138,9 @@ export default function smegglect(options: SmegglectPluginOptions): Plugin {
         bridge = started
       })
       reloadOnBridgeFile(server, bridgeRoot)
+    },
+    transform(code, id) {
+      if (config.command === 'serve' && options.vue !== false) return templateSites(code, id, bridgeRoot)
     },
     resolveId(id) {
       return id === ID ? RESOLVED : null
