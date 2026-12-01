@@ -177,3 +177,85 @@ responsive:
   placeholders:
     a: {type: string}
     choice: {type: string}
+checkLayout:
+  value: "Check layout"
+pass:
+  value: "Pass"
+fail:
+  value: "Fail"
+unverified:
+  value: "Unable to verify"
+accept:
+  value: "Accept"
+accepted:
+  value: "Accepted"
+reopen:
+  value: "Reopen"
+reopenNote:
+  value: "Reopen note (optional)"
+attempt:
+  value: "Attempt"
+tolerance:
+  value: "Tolerance"
+referenceChanged:
+  value: "Reference changed"
+outside:
+  value: "Outside tolerance"
+within:
+  value: "Within tolerance"
+restoreView:
+  value: "Open the original screen and viewport, then check both controls."
+relink:
+  value: "Relink"
+confirmLink:
+  value: "Confirm replacement"
+rebaseline:
+  value: "Use new measurements as baseline"
+keepRule:
+  value: "Keep as layout check"
+rules:
+  value: "Layout checks"
+reportFailure:
+  value: "Report regression"
+original:
+  value: "Original relation"
+stack:
+  value: "Stack with visible labels"
+addSize:
+  value: "Add viewport"
+verticalOrder:
+  value: "Vertical stacking and label fit"
+clippedLabel:
+  value: "A label is clipped"
+protectedMoved:
+  value: "A protected property changed"
+commonContainer:
+  value: "Container movement"
+noBaseline:
+  value: "Capture a baseline at this viewport size."
+unstable:
+  value: "Layout did not settle."
+failedSetup:
+  value: "The setup action failed."
+setupTimeout:
+  value: "The setup action timed out."
+setupUnavailable:
+  value: "The setup action is unavailable."
+wrongView:
+  value: "Open the recorded view."
+ambiguousOperand:
+  value: "Several elements match. Relink the intended control."
+hiddenOperand:
+  value: "Show the hidden control and rerun."
+lostOperand:
+  value: "Relink the missing or changed control."
+reproduceCheck:
+  value: "Reproduce and check"
+claimedBy:
+  value: "Claimed by"
+viewportWidth:
+  value: "Viewport width"
+viewportHeight:
+  value: "Viewport height"
+groupMember:
+  value: "Group member"

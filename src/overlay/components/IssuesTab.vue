@@ -6,6 +6,7 @@
     role="tabpanel"
     aria-labelledby="sg-tab-issues"
   >
+    <SavedChecks />
     <EmptyState
       v-if="!issues.length && !sess.submitted.length"
       icon="issues"
@@ -58,33 +59,35 @@
         class="via"
       >{{ via }}</span>
     </p>
-    <template v-if="issues.length">
+    <!-- Send takes the drafts, or with none the report they were copied or saved as. -->
+    <button
+      v-if="sending && (issues.length || unsent)"
+      type="button"
+      class="key wide primary block"
+      @click="shareBatch(rt, issues.length ? null : unsent)"
+    >
+      <Icon name="crab" />{{ sendLabel }}
+    </button>
+    <div
+      v-if="issues.length"
+      class="actions send"
+    >
       <button
-        v-if="sending"
         type="button"
-        class="key wide primary block"
-        @click="shareBatch(rt)"
+        class="key wide"
+        :class="sending ? 'raised' : 'primary'"
+        @click="copyPrompt(rt)"
       >
-        <Icon name="crab" />{{ t('report.send') }}
+        <Icon name="copy" />{{ t('report.copy') }}
       </button>
-      <div class="actions send">
-        <button
-          type="button"
-          class="key wide"
-          :class="sending ? 'raised' : 'primary'"
-          @click="copyPrompt(rt)"
-        >
-          <Icon name="copy" />{{ t('report.copy') }}
-        </button>
-        <button
-          type="button"
-          class="key wide raised"
-          @click="exportBatch(rt)"
-        >
-          <Icon name="download" />{{ t('report.download') }}
-        </button>
-      </div>
-    </template>
+      <button
+        type="button"
+        class="key wide raised"
+        @click="exportBatch(rt)"
+      >
+        <Icon name="download" />{{ t('report.download') }}
+      </button>
+    </div>
   </footer>
 </template>
 
@@ -92,7 +95,8 @@
 import { computed, onMounted } from 'vue'
 import type { Issue } from '../../core/model'
 import { cleanLocation } from '../../core/redact'
-import { issueTitle, pageLabel, progressOf, shortTime, statusText, subjectOf } from '../labels'
+import SavedChecks from './SavedChecks.vue'
+import { agentKey, issueTitle, pageLabel, progressOf, shortTime, statusText, subjectOf } from '../labels'
 import { copyPrompt, exportBatch, shareBatch } from '../exporting'
 import { refreshStatus } from '../feed'
 import { openIssue } from '../navigate'
@@ -106,6 +110,12 @@ const { engine, state, geo, sess, settings, ui, t, doc } = rt
 const issues = computed(() => state.value.drafts.issues)
 /** With the bridge up, sending to the agent is the main way out; copying and saving stay beside it. */
 const sending = computed(() => !!engine.bridge && ui.bridge === 'connected')
+/** The report the drafts were last frozen into, until the bridge holds it: copied or saved, not sent. */
+const unsent = computed(() => {
+  const id = ui.frozen
+  if (!id || sess.value.shared[id]) return null
+  return sess.value.submitted.some(batch => batch.id === id) ? id : null
+})
 const status = computed(() => new Map(geo.value.pins.map(pin => [pin.id, pin.status])))
 /** The page's own words about the agent, never anything it wrote; off in Settings. */
 const agentStatus = computed(() => {
@@ -119,23 +129,30 @@ const claude = computed(() => {
   if (ui.bridge !== 'connected') return { state: 'unlinked', line: t('bridge.offline') }
   const agent = agentStatus.value?.agent
   if (!agent) return { state: 'linked', line: t('bridge.ready') }
-  const isClaude = agent.kind === 'claude'
   if (ui.checking) {
     const seq = ui.checking.seq
-    const line = isClaude ? t('bridge.checkingClaude', { seq }) : t('bridge.checkingOther', { seq })
+    const line = t(agentKey('checking', agent.kind), { seq })
     return { state: 'locate', line }
   }
   if (agent.listening) {
-    return { state: 'listening', line: isClaude ? t('bridge.listeningClaude') : t('bridge.listeningOther') }
+    return { state: 'listening', line: t(agentKey('listening', agent.kind)) }
   }
   // Not listening because it is working: it has a sent report.
   if (Object.values(agentStatus.value?.batches ?? {}).includes('taken')) {
-    return { state: 'working', line: isClaude ? t('bridge.workingClaude') : t('bridge.workingOther') }
+    return { state: 'working', line: t(agentKey('working', agent.kind)) }
   }
   if (agent.lastSeenAgo === null) return { state: 'nobody', line: t('bridge.noAgent') }
   const minutes = Math.max(1, Math.round(agent.lastSeenAgo / 60_000))
-  const line = isClaude ? t('bridge.seenClaude', { minutes }) : t('bridge.seenOther', { minutes })
+  const line = t(agentKey('seen', agent.kind), { minutes })
   return { state: 'away', line }
+})
+const sendLabel = computed(() => {
+  const status = agentStatus.value
+  const configured = status?.clients
+  let kind = status?.agent.kind
+  if (!kind && configured?.claude && !configured.codex) kind = 'claude'
+  if (!kind && configured?.codex && !configured.claude) kind = 'codex'
+  return t({ codex: 'report.sendCodex', other: 'report.sendOther', claude: 'report.send' }[kind ?? 'other'])
 })
 const REPORT_TEXT = {
   waiting: 'bridge.reportWaiting',
@@ -147,7 +164,7 @@ function reportText(batchId: string): string | undefined {
   const progress = status?.batches[batchId]
   if (!progress) return undefined
   if (progress !== 'taken') return t(REPORT_TEXT[progress])
-  return status.agent.kind === 'claude' ? t('bridge.reportTakenClaude') : t('bridge.reportTakenOther')
+  return t(agentKey('reportTaken', Object.values(status.owners?.[batchId] ?? {})[0] ?? status.agent.kind))
 }
 
 /** The app a desktop window sends through; a bridge reached directly has no name to show. */
@@ -204,7 +221,7 @@ const sent = computed<TreeNode[]>(() => {
       attrs: { 'data-batch': batch.id },
       actions: [
         ...(sending.value && !sess.value.shared[batch.id]
-          ? [{ id: 'send', icon: 'open', label: t('report.send') }]
+          ? [{ id: 'send', icon: 'open', label: sendLabel.value }]
           : []),
         { id: 'copy', icon: 'copy', label: t('report.copy') },
         { id: 'zip', icon: 'download', label: t('report.download') },
@@ -222,7 +239,8 @@ const sent = computed<TreeNode[]>(() => {
 function progressRow(batchId: string, issueId: string): Pick<TreeNode, 'state'> {
   const status = agentStatus.value
   const progress = status?.issues?.[batchId]?.[issueId]
-  return progress ? { state: progressOf(progress, status.agent.kind, t) } : {}
+  return progress
+    ? { state: progressOf(progress, status.owners?.[batchId]?.[issueId] ?? status.agent.kind, t) } : {}
 }
 
 function act(node: TreeNode, action: string) {

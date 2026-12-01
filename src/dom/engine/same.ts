@@ -33,6 +33,7 @@ function sameReadout(first: Readout | null, second: Readout | null): boolean {
   return sameRect(first, second)
     && sameBox(first.box, second.box)
     && sameFont(first.font, second.font)
+    && first.gap === second.gap
     && first.color === second.color
     && first.background === second.background
 }
@@ -69,6 +70,10 @@ function sameHovered(first: Hovered | null, second: Hovered | null): boolean {
 
 /** The region being dragged is left out: dragging sets it directly. */
 export function sameGeometry(previous: Geometry, next: Geometry): boolean {
+  if (Array.isArray(previous.scope) && Array.isArray(next.scope)) {
+    if (!sameRects(previous.scope, next.scope)) return false
+  }
+  else if (previous.scope !== next.scope) return false
   return sameRect(previous.a, next.a)
     && sameRects(previous.members, next.members)
     && sameHovered(previous.candidate, next.candidate)

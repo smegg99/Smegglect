@@ -61,7 +61,8 @@ const ANSWER_TEXT: Record<AgentState, string> = {
   'blocked': 'history.blocked',
 }
 function agentStep(entry: HistoryEvent): string {
-  const agent = entry.agent === 'claude' ? t('history.agentClaude') : t('history.agentOther')
+  const names = { codex: 'history.agentCodex', claude: 'history.agentClaude', other: 'history.agentOther' }
+  const agent = t(names[entry.agent ?? 'other'])
   const seq = entry.seq ?? 0
   if (entry.kind === 'taken') return t('history.taken', { agent })
   if (entry.kind === 'checked') return t('history.checked', { agent, seq })

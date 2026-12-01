@@ -1,5 +1,6 @@
 <!-- src/overlay/components/Guides.vue -->
 <template>
+  <ResizeHandle v-if="geo.a && mode.kind === 'pass' && !state.composing" />
   <svg
     class="guides"
     aria-hidden="true"
@@ -8,6 +9,16 @@
     :width="ui.viewport.width"
     :height="ui.viewport.height"
   >
+    <g v-for="(move, index) in ui.movement" :key="`watch-${index}`">
+      <rect class="box b" v-bind="box(move.before)" />
+      <rect class="box a" v-bind="box(move.after)" />
+    </g>
+    <rect
+      v-for="(rect, index) in geo.scope ?? []"
+      :key="`scope-${index}`"
+      class="box b"
+      v-bind="box(rect)"
+    />
     <rect
       v-for="(member, i) in geo.members"
       :key="`m${i}`"
@@ -121,6 +132,7 @@
 </template>
 
 <script setup lang="ts">
+import ResizeHandle from './ResizeHandle.vue'
 import { computed } from 'vue'
 import { px } from '../../core/geometry'
 import type { Rect } from '../../core/model'
@@ -184,7 +196,8 @@ const candLabel = computed(() => {
     x: end ? candidate.rect.x + candidate.rect.width : start,
     y: candidate.rect.y,
     end,
-    text: `${candidate.chip}  ${px(candidate.rect.width)} x ${px(candidate.rect.height)}`,
+    text: `${candidate.chip}  ${px(candidate.rect.width)} x ${px(candidate.rect.height)}`
+      + (picking.value ? `  ${t('strip.cycle')}` : ''),
   }
 })
 

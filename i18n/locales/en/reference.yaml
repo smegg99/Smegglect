@@ -18,3 +18,13 @@ member:
 outsideGroup:
   value: "Pick one of the group members."
   description: "Warning when the anchor is not a member"
+pin:
+  value: "Pin reference"
+captured:
+  value: "Use captured value"
+live:
+  value: "Check live reference"
+clear:
+  value: "Clear pin"
+padding:
+  value: "Top padding"

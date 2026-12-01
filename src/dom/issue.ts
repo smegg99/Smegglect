@@ -1,12 +1,14 @@
 // src/dom/issue.ts
 // Live operands -> one draft issue: authored intent kept apart from captured evidence.
 
+import { LAYOUT_TOLERANCE, measurable } from '../core/verdict'
 import { relate, union } from '../core/geometry'
 import { createId } from '../core/ids'
 import type { ConstraintId, Issue, Scope, TargetEvidence, TargetRef } from '../core/model'
 import type { PresetDef } from '../core/presets'
 import { LIMITS } from '../core/limits'
 import { conditions, evidenceOf, transformed } from './capture'
+import { inspectedStyles } from './style-trace'
 import { describe } from './describe'
 import { contextOf, sourceOf, type ContextProvider, type SourceProvider } from './providers'
 
@@ -67,7 +69,10 @@ export function measure(
 /** A group gives each member's source as well, so the agent can start from every file it touches. */
 async function evidence(op: Operand, input: IssueInput): Promise<TargetEvidence> {
   const base = measure(op, input.def, input.attrs)
-  if (op.kind === 'dom') return { ...base, source: await sourceOf(op.element, input.sources) }
+  if (op.kind === 'dom') {
+    const source = await sourceOf(op.element, input.sources)
+    return { ...base, styles: inspectedStyles(op.element), source }
+  }
   const sources = await Promise.all(op.elements.map(element => sourceOf(element, input.sources)))
   return { ...base, source: sources[op.anchor ?? 0] as TargetEvidence['source'], memberSources: sources }
 }
@@ -86,6 +91,7 @@ export async function createIssue(input: IssueInput): Promise<Omit<Issue, 'seq'>
     createdAt: now,
     updatedAt: now,
     intent: {
+      ...(measurable(input.def.id) ? { tolerance: LAYOUT_TOLERANCE } : {}),
       preset: { id: input.def.id, version: input.def.version },
       params: { ...input.params },
       scope: input.scope ?? 'occurrence',

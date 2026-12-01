@@ -6,6 +6,7 @@
 import { markRaw } from 'vue'
 import type { Numbered, PagePoll } from '../core/feed'
 import type { Issue } from '../core/model'
+import { linkedIssue } from '../core/review'
 import { VERSION } from '../core/version'
 import { agentOf, follow, hush } from './progress'
 import type { Runtime } from './runtime'
@@ -37,6 +38,17 @@ export async function refreshStatus(rt: Runtime): Promise<void> {
   if (reads.get(rt.ui) !== read) return
   rt.ui.agentStatus = status
   follow(rt, status)
+}
+
+export async function syncReview(rt: Runtime, batchId: string) {
+  const session = rt.engine.session
+  if (!session.store.get().submitted.some(b => b.id === batchId)) return
+  const events = await rt.engine.bridge?.followUps(batchId)
+  for (const event of events ?? []) {
+    if (!session.store.get().followUps[batchId]?.some(entry => entry.id === event.id)) {
+      await session.addFollowUp(event)
+    }
+  }
 }
 
 /** Waits, or less when the feed stops; the abort listener goes with the wait, so none pile up offline. */
@@ -79,7 +91,8 @@ function showCheck(rt: Runtime, check: { id: string, batchId: string, held: bool
   rt.ui.checking = { batchId, issueId: issue.id, seq: issue.seq, until, issue: markRaw(issue) }
   if (!check.held) return
   // One line per check however many windows answer it: they share the project's History.
-  const step = { kind: 'checked', batchId, issueId: issue.id, seq: issue.seq, agent: agentOf(rt) } as const
+  const agent = agentOf(rt, batchId, issue.id)
+  const step = { kind: 'checked', batchId, issueId: issue.id, seq: issue.seq, agent } as const
   rt.engine.session.log({ id: `evt_checked_${check.id}`, ...step })
   setTimeout(() => {
     if (rt.ui.checking?.until === until && rt.ui.checking.issueId === issue.id) rt.ui.checking = null
@@ -94,9 +107,12 @@ async function answer(rt: Runtime, event: Extract<Numbered, { kind: 'check' }>, 
   // A batch sent from another browser is not stored here; the bridge has it.
   const held = rt.engine.session.store.get().submitted.find(batch => batch.id === request.batchId)
   const sent = held ?? await bridge.batch(request.batchId)
-  const issue = sent?.issues.find(candidate => candidate.id === request.issueId)
+  const original = sent?.issues.find(candidate => candidate.id === request.issueId)
+  const history = original ? await bridge.followUps(request.batchId) : null
+  const issue = original && linkedIssue(original, history ?? [])
   if (issue) showCheck(rt, { id: event.id, batchId: request.batchId, held: !!held }, issue)
-  return bridge.answer(event.id, page, issue ? rt.engine.check(issue) : { status: 'unknown' })
+  const value = issue ? await rt.engine.liveCheck(issue, request.reproduce) : { status: 'unknown' }
+  return bridge.answer(event.id, page, value)
 }
 
 /** Starts listening; the returned function stops it, ending the open request too. */
@@ -125,6 +141,7 @@ export function startFeed(rt: Runtime): () => void {
       for (const event of res.events) {
         // The broker puts a check only to the pages it asks; an observer is never one of them.
         const mine = event.kind === 'check' && !poll.observer && event.to.includes(poll.id)
+        if (event.kind === 'results') void syncReview(rt, event.batchId)
         if (mine) void answer(rt, event, poll.id)
       }
     }

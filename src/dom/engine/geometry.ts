@@ -5,8 +5,8 @@ import { union } from '../../core/geometry'
 import type { Rect } from '../../core/model'
 import { ownsPointer } from '../../core/modes'
 import { boxModel, composedContains, readout } from '../boxmodel'
-import { rendered } from '../capture'
-import { boundaryOf, chipOf, describe } from '../describe'
+import { rectOf, rendered } from '../capture'
+import { boundaryOf, parentOf, chipOf, describe } from '../describe'
 import { rectOrNull, sameRect, type Tracked } from '../live'
 import { spaceAt, spaceName, type SpaceHit } from '../spaces'
 import { selectedElements, type EngineBase } from './context'
@@ -74,7 +74,10 @@ function hoveredOf(context: EngineBase, selected: Rect | null): Hovered | null {
   if (!element || !rect) return null
   // The label reads text and walks siblings: once per hovered element, not once per frame.
   if (live.described?.element !== element) {
-    live.described = { element, chip: chipOf(describe(element, attributes)), boundary: boundaryOf(element) }
+    const parent = parentOf(element)
+    const chip = chipOf(describe(element, attributes))
+    const breadcrumb = parent && parent.localName !== 'body' ? `${parent.localName} > ${chip}` : chip
+    live.described = { element, chip: breadcrumb, boundary: boundaryOf(element) }
   }
   const measuring = context.store.get().measuring
   return {
@@ -104,6 +107,17 @@ export function sample(context: EngineBase): void {
     region: dragging ? previous.region : null,
     pins: showPins ? pins.sample(state.drafts.issues, win, options.screen?.()) : [],
     readout: selection.kind === 'dom' && rendered(selection.handle) ? readout(selection.handle) : null,
+  }
+  if (context.live.componentScope) {
+    next.scope = null
+    if (selection.kind === 'dom') {
+      for (const provider of options.sources ?? []) {
+        const roots = provider.instances?.(selection.handle)
+        if (!roots) continue
+        next.scope = roots.map(rectOf)
+        break
+      }
+    }
   }
   if (!sameGeometry(previous, next)) geometry.set(next)
 }

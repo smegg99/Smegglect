@@ -6,6 +6,8 @@ import { cleanText, maskSecrets } from '../core/redact'
 import { checkSource } from '../core/validate'
 
 export interface SourceProvider {
+  /** Visible component roots only where the provider can identify the same component type. */
+  instances?: (element: Element) => Element[] | null
   name: string
   source: (element: Element) => SourceRef | null | Promise<SourceRef | null>
 }

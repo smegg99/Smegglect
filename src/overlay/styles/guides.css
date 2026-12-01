@@ -154,3 +154,29 @@
 .guides .margin { fill: none; stroke: var(--sg-warn); stroke-width: 1; stroke-dasharray: 3 2; }
 .measure-label.pad { border-color: var(--sg-ok); }
 .measure-label.mar { border-color: var(--sg-warn); }
+
+.resize-handle {
+  position: fixed;
+  z-index: 4;
+  width: 16px;
+  height: 8px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--sg-chrome);
+  background: var(--sg-select);
+  cursor: ns-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.size-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 3;
+  border: 1px dashed var(--sg-ref);
+  color: var(--sg-ink);
+  background: var(--sg-chrome);
+  opacity: .8;
+  text-align: center;
+}
+
+.plate[inert], .plate[inert] * { pointer-events: none; }

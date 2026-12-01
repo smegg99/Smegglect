@@ -2,7 +2,7 @@
 // What the engine's parts share, as one object: fixed services, the two stores, and the values that change.
 
 import { emptyDrafts } from '../../core/drafts'
-import type { BoundaryKind } from '../../core/model'
+import type { BoundaryKind, CaptureConditions, PinnedReference, Rect } from '../../core/model'
 import { initial, type Point } from '../../core/modes'
 import { createRegistry, type PresetDef, type PresetRegistry } from '../../core/presets'
 import { DEFAULT_TEST_ATTRIBUTES } from '../describe'
@@ -26,6 +26,8 @@ interface Pending {
 
 /** The issue being composed; it is measured again when it is added. */
 export interface Draft {
+  pinned?: PinnedReference
+  baseline?: { capture: CaptureConditions, a: Rect, members?: Rect[], b?: Rect }
   def: PresetDef
   a: Operand
   b?: Operand
@@ -47,6 +49,7 @@ export type Layers = Record<LayerOrder, (() => void)[]>
 
 /** The values that change while the engine runs, other than its two stores. */
 export interface Live {
+  componentScope: boolean
   /** The element under the pointer while picking or measuring. */
   hovered: Element | null
   /** Where the pointer is, for the space under it while measuring. */
@@ -129,6 +132,7 @@ export function createBase(options: EngineOptions): EngineBase {
     pins: createPins(doc, attributes),
     layers: { first: [], view: [], last: [] },
     live: {
+      componentScope: false,
       hovered: null,
       pointer: null,
       space: null,

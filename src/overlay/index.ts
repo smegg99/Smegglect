@@ -34,6 +34,7 @@ export interface MountOptions extends Partial<Settings> {
   sources?: readonly SourceProvider[]
   context?: readonly ContextProvider[]
   screen?: () => string | undefined
+  actions?: import('../dom/engine/types').SetupAction[]
   /** Start with the dock expanded instead of the launcher. */
   open?: boolean
   /** `auto` (default): IndexedDB, falling back to memory. */
@@ -169,6 +170,7 @@ function startEngine(doc: Document, host: OwnedHost, options: MountOptions, setu
     project: options.project ?? { id: 'default' },
     presets: options.presets,
     testAttributes: options.testAttributes,
+    actions: options.actions,
     sources: options.sources,
     context: options.context,
     screen: options.screen,

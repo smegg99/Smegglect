@@ -1,7 +1,7 @@
 // src/overlay/labels.ts
 // Localized names for presets, choices and targets. Captured page text is shown as data, never markup.
 
-import type { Issue, TargetRef } from '../core/model'
+import type { AgentKind, Issue, TargetRef } from '../core/model'
 import type { PresetDef, PresetRegistry } from '../core/presets'
 import type { IssueProgress } from '../core/review'
 import { chipOf } from '../dom/describe'
@@ -133,6 +133,7 @@ export function shortTime(at: string, locale: string): string {
 
 /** Each state's icon and words; only the ones that need the person are coloured. */
 const PROGRESS: Record<IssueProgress, { icon: string, key: string, warn?: boolean }> = {
+  'accepted': { icon: 'check', key: 'issue.accepted' },
   'waiting': { icon: 'away', key: 'bridge.issueWaiting' },
   'taken': { icon: 'taken', key: 'bridge.issueTakenClaude' },
   'in-progress': { icon: 'working', key: 'bridge.issueWorking' },
@@ -145,10 +146,38 @@ const PROGRESS: Record<IssueProgress, { icon: string, key: string, warn?: boolea
 /** How far the agent has got with a sent issue, as an icon and the page's own words. */
 export function progressOf(
   progress: IssueProgress,
-  kind: 'claude' | 'other' | null,
+  kind: AgentKind | null,
   t: Translate,
 ): { icon: string, text: string, warn: boolean } {
   const { icon, key, warn } = PROGRESS[progress]
-  const named = progress === 'taken' && kind !== 'claude' ? 'bridge.issueTakenOther' : key
+  const named = progress === 'taken' ? agentKey('issueTaken', kind) : key
   return { icon, text: t(named), warn: !!warn }
+}
+
+export function agentKey(prefix: string, kind?: AgentKind | null) {
+  const suffix = { codex: 'Codex', claude: 'Claude', other: 'Other' }[kind ?? 'other']
+  return 'bridge.' + prefix + suffix
+}
+
+export const verdictKey = { pass: 'issue.pass', fail: 'issue.fail', 'unable-to-verify': 'issue.unverified' }
+
+const reasons: Record<string, string> = {
+  'reference-changed': 'referenceChanged', 'outside-tolerance': 'outside', 'within-tolerance': 'within',
+  'vertical-order': 'verticalOrder', 'label-clipped': 'clippedLabel', 'unstable-layout': 'unstable',
+  'watched-protected-property-changed': 'protectedMoved', 'missing-baseline': 'noBaseline',
+  'capture-baseline-at-this-size': 'noBaseline', 'setup-wrong-view': 'wrongView',
+  'setup-unavailable': 'setupUnavailable', 'setup-failed': 'failedSetup', 'setup-timeout': 'setupTimeout',
+  'incompatible-conditions': 'restoreView', 'parent-unavailable': 'lostOperand',
+}
+export function verdictReason(code: string, t: Translate) {
+  const [side, state] = code.split('-')
+  const states: Record<string, string> = {
+    ambiguous: 'ambiguousOperand', hidden: 'hiddenOperand', unavailable: 'lostOperand',
+    stale: 'lostOperand', elsewhere: 'wrongView', unknown: 'restoreView',
+  }
+  if (side && ['target', 'reference', 'watched'].includes(side) && state && states[state]) {
+    const label = { target: 'A ', reference: 'B ', watched: '' }[side] ?? ''
+    return label + t('issue.' + states[state])
+  }
+  return t('issue.' + (reasons[code] ?? 'restoreView'))
 }

@@ -2,6 +2,7 @@
 // Owns the pointer sequence only while a page-click mode (pick, reference or anchor) is active, and reports
 // the element under the pointer while measuring in normal use.
 
+import { parentOf, pickable } from './describe'
 import type { Point } from '../core/modes'
 import type { Scope } from './scope'
 import type { HostWindow } from './window'
@@ -60,6 +61,8 @@ interface PickerState extends Pointer {
   /** Blockers kept after a pick ended the mode, until mouseup and click of that same press have passed. */
   tail: Scope | null
   pressed: boolean
+  chain: Element[]
+  depth: number
 }
 
 const idle = (): Pointer => ({ scope: null, pending: null, point: undefined, cancelFrame: null })
@@ -119,6 +122,27 @@ function hostTarget(hooks: PickerHooks, event: PointerEvent): Element | null {
   return hooks.owned(event) ? null : deepTarget(event)
 }
 
+function candidate(state: PickerState, leaf: Element | null): Element | null {
+  if (leaf !== state.chain[0]) {
+    state.chain = []
+    for (let node = leaf; node && node.localName !== 'html'; node = parentOf(node)) state.chain.push(node)
+    state.depth = leaf ? Math.max(0, state.chain.indexOf(pickable(leaf))) : 0
+  }
+  return state.chain[state.depth] ?? leaf
+}
+
+function cycle(state: PickerState, event: WheelEvent | KeyboardEvent, direction: number) {
+  if (!state.scope || !state.chain.length) return
+  if (event.type === 'wheel' && state.hooks.owned(event)) return
+  const target = deepTarget(event)
+  if (event.type === 'keydown' && target?.closest('textarea, input, [contenteditable=true]')) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  state.depth = Math.max(0, Math.min(state.chain.length - 1, state.depth + direction))
+  state.pending = state.chain[state.depth] ?? null
+  state.hooks.hover(state.pending, state.point)
+}
+
 function onDown(state: PickerState, event: PointerEvent): void {
   const hooks = state.hooks
   // A new press after the mode ended belongs to the host.
@@ -131,7 +155,7 @@ function onDown(state: PickerState, event: PointerEvent): void {
   event.stopImmediatePropagation()
   if (event.button !== 0) return
   state.pressed = true
-  const element = hostTarget(hooks, event)
+  const element = candidate(state, hostTarget(hooks, event))
   if (element) hooks.pick(element, event)
 }
 
@@ -145,7 +169,13 @@ function start(state: PickerState, listeners: PickerListeners): void {
   scope.listen<PointerEvent>(win, 'pointerdown', listeners.down, capture)
   for (const type of BLOCKED) scope.listen(win, type, listeners.block, capture)
   scope.listen<PointerEvent>(win, 'pointermove', listeners.move, { capture: true, passive: true })
-  scope.listen(win.document, 'mouseleave', () => state.hooks.hover(null), { passive: true })
+  scope.listen<WheelEvent>(win, 'wheel', event => {
+    if (event.altKey) cycle(state, event, Math.sign(event.deltaY))
+  }, capture)
+  scope.listen<KeyboardEvent>(win, 'keydown', event => {
+    if (event.key === ']' || event.key === '[') cycle(state, event, event.key === ']' ? 1 : -1)
+  }, capture)
+  scope.listen(win.document, 'mouseleave', () => endPointer(state, state.hooks.hover), { passive: true })
 }
 
 function stop(state: PickerState, listeners: PickerListeners): void {
@@ -153,6 +183,7 @@ function stop(state: PickerState, listeners: PickerListeners): void {
   const ending = state.scope
   state.scope = null
   endPointer(state, state.hooks.hover)
+  state.chain = []
   const held = state.pressed
   endTail(state)
   if (!held) {
@@ -166,11 +197,13 @@ function stop(state: PickerState, listeners: PickerListeners): void {
 }
 
 export function createPicker(win: HostWindow, parent: Scope, hooks: PickerHooks): Picker {
-  const state: PickerState = { ...idle(), win, parent, hooks, tail: null, pressed: false }
+  const state: PickerState = {
+    ...idle(), win, parent, hooks, tail: null, pressed: false, chain: [], depth: 0,
+  }
   const listeners: PickerListeners = {
     down: event => onDown(state, event),
     block: event => block(state, event),
-    move: event => onMove(state, hooks.hover, hostTarget(hooks, event), event),
+    move: event => onMove(state, hooks.hover, candidate(state, hostTarget(hooks, event)), event),
     endTail: () => endTail(state),
   }
   return {

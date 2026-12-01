@@ -56,6 +56,15 @@ actions:
   value: "What to report"
   description: "Accessible name of the tree of actions"
 readout:
+  width:
+    value: "Width"
+    description: "Inspectable measurement"
+  height:
+    value: "Height"
+    description: "Inspectable measurement"
+  gap:
+    value: "Gap"
+    description: "Inspectable measurement"
   size:
     value: "Size"
     description: "Row name in the measurements tree"
@@ -151,3 +160,9 @@ regionInside:
 regionTouching:
   value: "Touching"
   description: "Label on a region being dragged to the left: it will select every element it touches"
+observed:
+  value: "Observed"
+  description: "CSS measurement explanation"
+contributors:
+  value: "Matching declarations (partial attribution)"
+  description: "CSS measurement explanation"

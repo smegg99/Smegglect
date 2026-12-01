@@ -139,3 +139,9 @@ simplify:
 remove:
   value: "Should go"
   description: "Preset name"
+setGap:
+  value: "Set gap"
+setHeight:
+  value: "Set height"
+matchPadding:
+  value: "Top padding"

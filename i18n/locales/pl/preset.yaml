@@ -139,3 +139,9 @@ simplify:
 remove:
   value: "Do usunięcia"
   description: "Preset name"
+setGap:
+  value: "Ustaw odstęp"
+setHeight:
+  value: "Ustaw wysokość"
+matchPadding:
+  value: "Górny odstęp wewnętrzny"

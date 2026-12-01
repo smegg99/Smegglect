@@ -2,7 +2,7 @@ offline:
   value: "Most nie odpowiada: skopiuj albo pobierz"
   description: "Drawer status when the configured bridge does not answer"
 shared:
-  value: "Dostępne dla agentów jako {id}. Claude Code odbierze to, gdy działa /smegglect."
+  value: "Dostępne dla agentów jako {id}."
   description: "Message after the bridge accepted a batch"
   placeholders:
     id: {type: string}
@@ -12,15 +12,23 @@ failed:
 listeningClaude:
   value: "Claude zamienił się w słuch"
   description: "Status line: a Claude Code session waits for work with smegglect-bridge wait"
+listeningCodex:
+  value: "Codex zamienił się w słuch"
+  description: "Status line: a Codex session waits for work with smegglect-bridge wait"
 listeningOther:
   value: "Agent zamienił się w słuch"
   description: "Status line: an agent other than Claude Code waits for work"
 noAgent:
-  value: "Nikt jeszcze nie słucha. Uruchom /smegglect w Claude Code"
+  value: "Nikt jeszcze nie słucha. Uruchom $smegglect w Codex lub /smegglect w Claude Code"
   description: "Status line: no agent waits for work"
 seenClaude:
   value: "Claude wyszedł {minutes} min temu"
   description: "Status line: Claude Code made its last call this long ago"
+  placeholders:
+    minutes: {type: integer}
+seenCodex:
+  value: "Codex wyszedł {minutes} min temu"
+  description: "Status line: Codex made its last call this long ago"
   placeholders:
     minutes: {type: integer}
 seenOther:
@@ -34,6 +42,9 @@ reportWaiting:
 reportTakenClaude:
   value: "Claude Code ma ten raport"
   description: "A sent report Claude Code took from the work list"
+reportTakenCodex:
+  value: "Codex ma ten raport"
+  description: "A sent report Codex took from the work list"
 reportTakenOther:
   value: "Agent ma ten raport"
   description: "A sent report an agent took from the work list"
@@ -54,6 +65,9 @@ via:
 workingClaude:
   value: "Claude się tym zajmuje"
   description: "Status line above Send: Claude Code took a sent report and is working on it"
+workingCodex:
+  value: "Codex się tym zajmuje"
+  description: "Status line above Send: Codex took a sent report and is working on it"
 workingOther:
   value: "Agent się tym zajmuje"
   description: "Status line above Send: an agent took a sent report and is working on it"
@@ -63,6 +77,9 @@ issueWaiting:
 issueTakenClaude:
   value: "Claude to ma"
   description: "A sent issue Claude Code took from the work list"
+issueTakenCodex:
+  value: "Codex to ma"
+  description: "A sent issue Codex took from the work list"
 issueTakenOther:
   value: "Agent to ma"
   description: "A sent issue an agent took from the work list"
@@ -86,6 +103,11 @@ checkingClaude:
   description: "Status line above Send, for a few seconds: Claude Code asked this page to check a sent issue"
   placeholders:
     seq: {type: integer}
+checkingCodex:
+  value: "Codex sprawdza zgłoszenie {seq}"
+  description: "Status line above Send, for a few seconds: Codex asked this page to check a sent issue"
+  placeholders:
+    seq: {type: integer}
 checkingOther:
   value: "Agent sprawdza zgłoszenie {seq}"
   description: "Status line above Send, for a few seconds: an agent asked this page to check a sent issue"
@@ -94,6 +116,11 @@ checkingOther:
 fixedClaude:
   value: "Claude poprawił zgłoszenie {seq}: sprawdź"
   description: "Toast: Claude Code marked a sent issue fixed"
+  placeholders:
+    seq: {type: integer}
+fixedCodex:
+  value: "Codex poprawił zgłoszenie {seq}: sprawdź"
+  description: "Toast: Codex marked a sent issue fixed"
   placeholders:
     seq: {type: integer}
 fixedOther:
@@ -106,6 +133,11 @@ partialClaude:
   description: "Toast: Claude Code marked a sent issue partly fixed"
   placeholders:
     seq: {type: integer}
+partialCodex:
+  value: "Codex częściowo poprawił zgłoszenie {seq}"
+  description: "Toast: Codex marked a sent issue partly fixed"
+  placeholders:
+    seq: {type: integer}
 partialOther:
   value: "Agent częściowo poprawił zgłoszenie {seq}"
   description: "Toast: an agent marked a sent issue partly fixed"
@@ -114,6 +146,11 @@ partialOther:
 blockedClaude:
   value: "Claude utknął na zgłoszeniu {seq}: zobacz terminal"
   description: "Toast: Claude Code cannot go on with a sent issue; its question is in its terminal"
+  placeholders:
+    seq: {type: integer}
+blockedCodex:
+  value: "Codex utknął na zgłoszeniu {seq}: zobacz terminal"
+  description: "Toast: Codex cannot go on with a sent issue; its question is in its terminal"
   placeholders:
     seq: {type: integer}
 blockedOther:
@@ -133,6 +170,17 @@ finishedClaude:
       many: "Claude zakończył {count} zgłoszeń"
       other: "Claude zakończył {count} zgłoszenia"
   description: "Toast: Claude Code gave results for several sent issues at once"
+  placeholders:
+    count: {type: integer}
+finishedCodex:
+  plural:
+    argument: count
+    forms:
+      one: "Codex zakończył {count} zgłoszenie"
+      few: "Codex zakończył {count} zgłoszenia"
+      many: "Codex zakończył {count} zgłoszeń"
+      other: "Codex zakończył {count} zgłoszenia"
+  description: "Toast: Codex gave results for several sent issues at once"
   placeholders:
     count: {type: integer}
 finishedOther:

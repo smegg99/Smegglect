@@ -37,3 +37,29 @@ images:
 imagesClear:
   value: "Usuń"
   description: "Drops the pasted images before the issue is added"
+distribute:
+  value: "Rozmieść równomiernie"
+swap:
+  value: "Zamień cel i wzorzec"
+distance:
+  value: "Odstęp (px CSS)"
+visible:
+  value: "Widoczne wystąpienia komponentu na tym ekranie: {count}"
+  placeholders:
+    count: {type: integer}
+unknownScope:
+  value: "Nie udało się ustalić komponentu."
+resize:
+  value: "Przeciągnij uchwyt lub użyj strzałek i klawisza Enter"
+snapped:
+  value: "Przyciągnięto"
+watch:
+  value: "Obserwuj sąsiednie elementy"
+protectSize:
+  value: "Zachowaj szerokość i wysokość"
+reproduce:
+  value: "Odtwórz widok przed sprawdzeniem"
+alignTop:
+  value: "Wyrównaj górne krawędzie"
+alignLeft:
+  value: "Wyrównaj lewe krawędzie"

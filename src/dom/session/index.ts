@@ -3,7 +3,7 @@
 // Each part has its own file; they share one context object (context.ts).
 
 import { approve, attach, detach, preview } from './attachments'
-import { addFollowUp, bundle, deleteBatch, draftBatch, files, markdown, submit } from './batches'
+import { addFollowUp, bundle, deleteBatch, draftBatch, files, markdown, submit, submitRegression } from './batches'
 import { createContext, patch } from './context'
 import { clearStored, discardStored, log } from './history'
 import { init, save } from './persist'
@@ -25,6 +25,7 @@ export function createSession(options: SessionOptions): Session {
     ready,
     changed: () => void save(context),
     draftBatch: () => draftBatch(context),
+    submitRegression: issue => submitRegression(context, issue),
     submit: () => submit(context),
     markdown: batch => markdown(context, batch),
     bundle: batch => bundle(context, batch),

@@ -15,7 +15,11 @@ async function batchFor(rt: Runtime, batchId: string | null): Promise<Batch | nu
   const { engine, t } = rt
   if (batchId) return engine.session.store.get().submitted.find(b => b.id === batchId) ?? null
   const res = await engine.session.submit()
-  if (res.ok) return res.batch
+  if (res.ok) {
+    // Copied or saved is not sent: the Issues tab keeps Send for this report.
+    rt.ui.frozen = res.batch.id
+    return res.batch
+  }
   if (res.reason !== 'empty') say(
     rt,
     res.reason === 'invalid' ? t('export.invalid') : t('export.storageFailed'),
@@ -93,6 +97,13 @@ export async function shareBatch(rt: Runtime, batchId: string | null = null): Pr
   if (!batch) return
   const result = await bridge.putBatch(batch, await rt.engine.session.files(batch))
   if (result === 'stored' || result === 'duplicate') {
+    for (const event of rt.engine.session.store.get().followUps[batch.id] ?? []) {
+      if ((event.kind === 'accept' || event.kind === 'reopen' || event.kind === 'relink')
+        && !await bridge.decisions(event)) {
+        say(rt, rt.t('bridge.failed'), true)
+        return
+      }
+    }
     rt.engine.session.markShared([batch.id])
     rt.engine.session.log({ kind: 'shared', batchId: batch.id })
     rt.ui.bridge = 'connected'

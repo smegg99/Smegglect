@@ -18,3 +18,13 @@ member:
 outsideGroup:
   value: "Wybierz jeden z elementów grupy."
   description: "Warning when the anchor is not a member"
+pin:
+  value: "Przypnij wzorzec"
+captured:
+  value: "Użyj zapisanej wartości"
+live:
+  value: "Sprawdź wzorzec na żywo"
+clear:
+  value: "Usuń przypięcie"
+padding:
+  value: "Górny odstęp wewnętrzny"

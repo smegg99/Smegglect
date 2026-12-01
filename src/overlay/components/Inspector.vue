@@ -3,7 +3,7 @@
   <section
     ref="el"
     class="float inspector"
-    :class="inWindow ? 'window' : ['drawer', layout.edge, { short, dragging: ui.dragging }]"
+    :class="inWindow ? 'window' : ['drawer', layout.edge, { dragging: ui.dragging }]"
     :style="inWindow ? undefined : {
       left: `${layout.box.x}px`,
       top: `${layout.box.y}px`,
@@ -194,8 +194,6 @@ const warning = computed(() => {
   return t('reference.outsideGroup')
 })
 
-/** Below 400 px the issue form is not pinned to the drawer's foot: it would leave too little above it. */
-const short = computed(() => layout.value.box.height < 400)
 /** The toolbar the drawer opens from, kept while the overlay folds, so the drawer leaves at its size. */
 const anchor = ref(ui.dock)
 watch(() => ui.dock, (dock) => {

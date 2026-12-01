@@ -43,8 +43,7 @@ function testSelector(tag: string, attrs: readonly string[], value: string): str
 /** Elements that could be `tag`, by id, by test id, or by the tag alone. */
 function scanFor(root: Document, tag: string, attrs: readonly string[], id?: string, testId?: string): Scan {
   if (id) {
-    const element = root.getElementById(id)
-    return { elements: element && element.localName === tag ? [element] : [], capped: false }
+    return scanOf(root.querySelectorAll(`${CSS.escape(tag)}#${CSS.escape(id)}`))
   }
   if (testId) return scanOf(root.querySelectorAll(testSelector(tag, attrs, testId)))
   return scanOf(root.getElementsByTagName(tag))
@@ -122,6 +121,13 @@ export function candidateCount(
   attrs: readonly string[] = DEFAULT_TEST_ATTRIBUTES,
 ): number {
   return scanFor(root, want.tag, attrs, want.id, want.testId).elements.length
+}
+
+export function relinkCandidates(doc: Document, descriptor: ElementDescriptor, attrs: readonly string[]) {
+  const pool = scanFor(doc, descriptor.tag, attrs, descriptor.id, descriptor.testId).elements
+  const similar = pool.length ? pool : scanFor(doc, descriptor.tag, attrs).elements
+  return similar.filter(el => !el.closest('smegglect-root') && el.getClientRects().length
+    && (roleOf(el) === descriptor.role || labelOf(el) === descriptor.label)).slice(0, 6)
 }
 
 /** One step of a descriptor's ancestor chain: `tag`, `tag#id` or `tag[test=value]`. */

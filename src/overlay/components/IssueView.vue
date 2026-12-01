@@ -72,6 +72,7 @@
     >
       {{ t('drawer.unsupported') }}
     </p>
+    <LayoutReview :key="issue.id" :issue="issue" />
     <Comparison
       v-if="table"
       :data="table"
@@ -191,6 +192,7 @@ import { describe, issueTitle, pageLabel, shortTime, statusText, subjectOf } fro
 import { closeIssue } from '../navigate'
 import { useRuntime } from '../runtime'
 import type { PresetUse } from '../settings'
+import LayoutReview from './LayoutReview.vue'
 import Comparison from './Comparison.vue'
 import Icon from './Icon.vue'
 import Key from './Key.vue'

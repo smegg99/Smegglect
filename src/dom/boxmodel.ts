@@ -17,6 +17,7 @@ export interface BoxModel {
 }
 
 export interface Readout {
+  gap?: string
   x: number
   y: number
   width: number
@@ -56,6 +57,7 @@ export function readout(element: Element): Readout {
   const style = styleOf(element)
   const rect = element.getBoundingClientRect()
   return {
+    gap: style.gap,
     x: rect.x,
     y: rect.y,
     width: rect.width,

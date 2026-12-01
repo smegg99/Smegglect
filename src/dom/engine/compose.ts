@@ -2,17 +2,20 @@
 // Composing an issue: a preset begun on the selection, its reference or anchor clicked on the page, the form
 // the person sees, and the issue recorded from it.
 
+import { conditions, rectOf, rendered } from '../capture'
+import { relate, union, gaps } from '../../core/geometry'
+import { watchControls } from '../movement'
 import { compare } from '../../core/compare'
 import { addIssue, findSame } from '../../core/drafts'
 import type { Issue } from '../../core/model'
 import type { PresetDef } from '../../core/presets'
-import { chipOf, describe, pickable } from '../describe'
-import { createIssue, measure, refOf, type Operand } from '../issue'
+import { chipOf, describe } from '../describe'
+import { createIssue, elementsOf, measure, refOf, type Operand } from '../issue'
 import { VISUAL_ONLY } from '../providers'
 import { spaceAt, spaceName, type SpaceHit } from '../spaces'
 import { notify, patch, selectedElements, type Draft, type EngineContext } from './context'
 import { sample } from './geometry'
-import { dispatch, operandA } from './inspect'
+import { dispatch, operandA, setInspect } from './inspect'
 import { targetChip } from './issues'
 import type { ApplyResult, CommitInput, Composing, Engine } from './types'
 
@@ -42,21 +45,26 @@ function sameDraft(context: EngineContext, draft: Draft, params: Record<string, 
   return findSame(context.store.get().drafts, { intent, operands })
 }
 
-function composeView(context: EngineContext, draft: Draft, params: Record<string, string>): Composing {
+export function composeView(context: EngineContext, draft: Draft, params: Record<string, string>): Composing {
   const { attributes } = context
   const evidenceA = measure(draft.a, draft.def, attributes)
-  const evidenceB = draft.b ? measure(draft.b, draft.def, attributes) : undefined
+  const evidenceB = draft.b ? measure(draft.b, draft.def, attributes) : draft.pinned?.evidence
   // The form measures before any source lookup; the recorded issue looks its source up.
   const sourcedB = evidenceB ? { ...evidenceB, source: VISUAL_ONLY } : undefined
   return {
     preset: draft.def.id,
     params,
     a: { kind: draft.a.kind, chip: operandChip(context, draft.a) },
-    b: draft.b ? { chip: operandChip(context, draft.b) } : undefined,
-    bBounds: evidenceB?.bounds,
+    b: referenceChip(context, draft),
+    bBounds: draft.b ? evidenceB?.bounds : undefined,
     comparison: compare(draft.def, params, { ...evidenceA, source: VISUAL_ONLY }, sourcedB),
     existing: sameDraft(context, draft, params)?.id ?? null,
   }
+}
+
+function referenceChip(context: EngineContext, draft: Draft) {
+  if (draft.pinned) return { chip: chipOf(draft.pinned.element) }
+  return draft.b ? { chip: operandChip(context, draft.b) } : undefined
 }
 
 function startCompose(context: EngineContext, choice: Choice, b?: Operand): void {
@@ -72,6 +80,7 @@ async function record(
   input: CommitInput,
 ): Promise<ApplyResult> {
   const { options, live, session } = context
+  const watched = watchControls(input.watch ?? [], context.attributes)
   const issue = await createIssue({
     doc: context.doc,
     def: draft.def,
@@ -88,6 +97,22 @@ async function record(
   })
   // Escape, a new compose or destroy while the providers answered: this draft is no longer the person's.
   if (live.draft !== draft) return 'no-selection'
+  if (input.reproduction) issue.intent.reproduction = input.reproduction
+  if (draft.pinned) {
+    issue.operands.b = { kind: 'dom', element: draft.pinned.element }
+    issue.evidence.b = draft.pinned.evidence
+    issue.evidence.referenceCapture = draft.pinned.capture
+  }
+  if (watched.length) issue.evidence.watched = watched
+  if (draft.baseline) {
+    const { capture, a, b, members } = draft.baseline
+    Object.assign(issue.evidence.a, { bounds: a, members })
+    issue.evidence.capture = capture
+    if (b && issue.evidence.b) {
+      issue.evidence.b.bounds = b
+      issue.evidence.relation = relate(a, b)
+    }
+  }
   const step = addIssue(context.store.get().drafts, issue)
   const added = step.drafts.issues.at(-1)
   if (step.outcome === 'exists' || !added) return 'exists'
@@ -163,8 +188,7 @@ function pickSpace(context: EngineContext, space: SpaceHit): void {
 }
 
 /** A click on the page: a pick, or the reference or anchor a preset waits for. */
-export async function onPick(context: EngineContext, raw: Element, event: PointerEvent): Promise<void> {
-  const element = pickable(raw)
+export async function onPick(context: EngineContext, element: Element, event: PointerEvent): Promise<void> {
   const state = context.store.get()
   const mode = state.inspect.mode
   if (mode.kind === 'pick') {
@@ -190,7 +214,9 @@ async function commit(context: EngineContext, input: CommitInput): Promise<Apply
   const composing = context.store.get().composing
   if (!draft || !composing) return 'no-selection'
   if (draft.def.note === 'required' && !input.note?.trim()) return 'needs-note'
-  return record(context, draft, composing.params, input)
+  const params = ['set-height', 'set-gap'].includes(draft.def.id) && input.distance !== undefined
+    ? { ...composing.params, distance: String(input.distance) } : composing.params
+  return record(context, draft, params, input)
 }
 
 export function cancelCompose(context: EngineContext): void {
@@ -198,10 +224,29 @@ export function cancelCompose(context: EngineContext): void {
   if (context.store.get().composing) patch(context, { composing: null })
 }
 
-type ComposeApi = Pick<Engine, 'begin' | 'commit' | 'cancelCompose' | 'apply'>
+type ComposeApi = Pick<Engine,
+  'prepareResize' | 'begin' | 'beginPair' | 'swapReference' | 'commit' | 'cancelCompose' | 'apply'>
 
 export function composeApi(context: EngineContext): ComposeApi {
   return {
+    prepareResize: () => prepareResize(context),
+    beginPair(id, params) {
+      const def = context.registry.byId.get(id)
+      const [first, second, extra] = selectedElements(context)
+      if (!def || def.operands !== 'reference' || !def.applies.includes('dom')
+        || !first || !second || extra) return 'not-applicable'
+      setInspect(context, { mode: { kind: 'pass' }, selection: { kind: 'dom', handle: first } })
+      startCompose(context, { def, params, a: { kind: 'dom', element: first } },
+        { kind: 'dom', element: second })
+      return 'composing'
+    },
+    swapReference() {
+      const draft = context.live.draft
+      const params = context.store.get().composing?.params
+      if (!params || draft?.a.kind !== 'dom' || draft.b?.kind !== 'dom') return
+      setInspect(context, { mode: { kind: 'pass' }, selection: { kind: 'dom', handle: draft.b.element } })
+      startCompose(context, { def: draft.def, params, a: draft.b }, draft.a)
+    },
     begin: (id, params = {}) => begin(context, id, params),
     commit: (input = {}) => commit(context, input),
     cancelCompose: () => cancelCompose(context),
@@ -209,6 +254,48 @@ export function composeApi(context: EngineContext): ComposeApi {
       const started = begin(context, id, params)
       if (started !== 'composing') return started
       return commit(context, { note })
+    },
+  }
+}
+
+/** Snapshot the boxes before the drag. The ghost lives entirely in the overlay. */
+function prepareResize(context: EngineContext): ReturnType<Engine['prepareResize']> {
+  const a = operandA(context)
+  if (!a) return null
+  const elements = elementsOf(a)
+  const members = elements.map(rectOf)
+  const first = elements[0]
+  if (!first) return null
+  const group = a.kind === 'group'
+  if (group && (elements.length !== 2 || context.store.get().space?.name !== 'gap')) return null
+  const horizontal = group && Math.max(...members.map(rect => rect.y))
+    < Math.min(...members.map(rect => rect.y + rect.height))
+  const axis = horizontal ? 'horizontal' : 'vertical'
+  const bounds = union(members)
+  const capture = conditions(context.doc, context.options.screen?.())
+  const siblings = group ? [] : Array.from(first.parentElement?.children ?? []).slice(0, 64)
+  const candidates = siblings.filter(el => el !== first && rendered(el))
+    .map(element => ({ element, bounds: rectOf(element) }))
+  const selection = context.store.get().inspect.selection
+  return {
+    start: group ? gaps(members, axis)[0] ?? 0 : bounds.height,
+    axis,
+    references: candidates.map(({ element, bounds }) => ({ element, size: bounds.height })),
+    finish(distance, reference) {
+      if (context.store.get().inspect.selection !== selection || !elements.every(rendered)) return
+      const now = conditions(context.doc, context.options.screen?.())
+      if (now.location !== capture.location || now.screen !== capture.screen
+        || now.viewport.width !== capture.viewport.width
+        || now.viewport.height !== capture.viewport.height) return
+      const match = candidates.find(entry => entry.element === reference && rendered(entry.element))
+      const id = group ? 'set-gap' : 'set-height'
+      const def = context.registry.byId.get(match ? 'match-height' : id)
+      if (!def || !Number.isFinite(distance) || distance < 0) return
+      const params: Record<string, string> = match ? {} : { distance: String(distance), axis }
+      startCompose(context, { def, a, params }, match ? { kind: 'dom', element: match.element } : undefined)
+      if (context.live.draft) context.live.draft.baseline = {
+        capture, a: bounds, members: group ? members : undefined, b: match?.bounds,
+      }
     },
   }
 }

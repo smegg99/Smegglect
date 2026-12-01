@@ -191,7 +191,7 @@ watch(() => ui.inspector && ui.view === 'element', (shown) => {
 
 // A new selection opens the drawer on it; the drawer stays by the toolbar, which the person moves.
 watch(() => state.value.selected, (selected, before) => {
-  if (!selected || selected === before) return
+  if (!selected || selected === before || ui.pickingReplacement) return
   ui.view = 'element'
   ui.inspector = true
 })

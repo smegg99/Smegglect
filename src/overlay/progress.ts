@@ -3,7 +3,8 @@
 // reach the page; the first read after mounting is the baseline, so a reload repeats nothing.
 
 import { markRaw } from 'vue'
-import type { Issue } from '../core/model'
+import { agentKey } from './labels'
+import type { AgentKind, Issue } from '../core/model'
 import { isAgentState, type IssueProgress } from '../core/review'
 import type { BridgeStatus } from '../dom/bridge'
 import { say } from './exporting'
@@ -61,10 +62,10 @@ function point(rt: Runtime, issue: Issue): void {
 }
 
 /** The results worth a toast, by state: what the toast says for Claude and for any other agent. */
-const RESULT_TEXT: Partial<Record<IssueProgress, [string, string]>> = {
-  'needs-review': ['bridge.fixedClaude', 'bridge.fixedOther'],
-  'partial': ['bridge.partialClaude', 'bridge.partialOther'],
-  'blocked': ['bridge.blockedClaude', 'bridge.blockedOther'],
+const RESULT_TEXT: Partial<Record<IssueProgress, string>> = {
+  'needs-review': 'fixed',
+  partial: 'partial',
+  blocked: 'blocked',
 }
 
 /** A toast for the results among the changes: one names its issue, several are summed up. */
@@ -74,14 +75,14 @@ export function announce(rt: Runtime, changes: readonly Change[]): void {
   const texts = one && RESULT_TEXT[one.to]
   if (!one || !texts) return
   const { t, engine } = rt
-  const isClaude = rt.ui.agentStatus?.agent.kind === 'claude'
+  const agent = agentOf(rt, one.batchId, one.issueId)
   if (results.length > 1) {
     const count = results.length
-    const text = isClaude ? t('bridge.finishedClaude', { count }) : t('bridge.finishedOther', { count })
+    const same = results.every(change => agentOf(rt, change.batchId, change.issueId) === agent)
+    const text = t(agentKey('finished', same ? agent : 'other'), { count })
     // A blocked one among them needs the person as much as one alone would.
     return say(rt, text, results.some(result => result.to === 'blocked'))
   }
-  const [claude, other] = texts
   const issue = sentIssue(rt, one.batchId, one.issueId)
   // Offered only where it can act: the target is drawn on this page.
   const here = issue && engine.locate(issue) === 'live'
@@ -90,12 +91,13 @@ export function announce(rt: Runtime, changes: readonly Change[]): void {
     if (issue) point(rt, issue)
   }
   const action = here ? { label: t('bridge.showOnPage'), run } : undefined
-  say(rt, t(isClaude ? claude : other, { seq: one.seq }), one.to === 'blocked', action)
+  say(rt, t(agentKey(texts, agent), { seq: one.seq }), one.to === 'blocked', action)
 }
 
 /** The agent as History names it. */
-export const agentOf = (rt: Runtime): 'claude' | 'other' => {
-  return rt.ui.agentStatus?.agent.kind === 'claude' ? 'claude' : 'other'
+export const agentOf = (rt: Runtime, batch?: string, issue?: string): AgentKind => {
+  const status = rt.ui.agentStatus
+  return (batch && issue ? status?.owners?.[batch]?.[issue] : undefined) ?? status?.agent.kind ?? 'other'
 }
 
 /** No agent has these: an issue that leaves them was taken up, whether or not a read saw it held. */
@@ -106,15 +108,16 @@ const UNTAKEN: readonly (IssueProgress | null)[] = [null, 'waiting', 'stalled']
  * fixed, so the windows that share the project's History store each step once.
  */
 export function record(rt: Runtime, changes: readonly Change[]): void {
-  const agent = agentOf(rt)
   const log = rt.engine.session.log
   const taken = changes.filter(change => UNTAKEN.includes(change.from) && !UNTAKEN.includes(change.to))
   for (const batchId of new Set(taken.map(change => change.batchId))) {
-    log({ id: `evt_taken_${batchId}`, kind: 'taken', batchId, agent })
+    const issueId = taken.find(change => change.batchId === batchId)?.issueId
+    log({ id: `evt_taken_${batchId}`, kind: 'taken', batchId, agent: agentOf(rt, batchId, issueId) })
   }
   for (const { batchId, issueId, seq, from, to } of changes) {
     // Back from stalled the agent goes on with what it began; that is no new step.
     if (!isAgentState(to) || (to === 'in-progress' && from === 'stalled')) continue
+    const agent = agentOf(rt, batchId, issueId)
     log({ id: `evt_${to}_${issueId}`, kind: 'answered', batchId, issueId, seq, state: to, agent })
   }
 }

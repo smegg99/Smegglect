@@ -7,3 +7,11 @@ download:
 send:
   value: "Wyślij do Claude"
   description: "Main key in the Issues tab: sends the issues to the agent through the local bridge"
+
+sendCodex:
+  value: "Wyślij do Codexa"
+  description: "Send the submitted batch to the agent"
+
+sendOther:
+  value: "Wyślij do agenta"
+  description: "Send the submitted batch to the agent"

@@ -35,3 +35,29 @@ images:
 imagesClear:
   value: "Remove"
   description: "Drops the pasted images before the issue is added"
+distribute:
+  value: "Distribute evenly"
+swap:
+  value: "Swap target and reference"
+distance:
+  value: "Gap (CSS px)"
+visible:
+  value: "Visible component instances on this screen: {count}"
+  placeholders:
+    count: {type: integer}
+unknownScope:
+  value: "Component ownership unavailable."
+resize:
+  value: "Drag to resize, or use the arrow keys and Enter"
+snapped:
+  value: "Snapped"
+watch:
+  value: "Watch nearby controls"
+protectSize:
+  value: "Protect width and height"
+reproduce:
+  value: "Reproduce before checking"
+alignTop:
+  value: "Align top edges"
+alignLeft:
+  value: "Align left edges"

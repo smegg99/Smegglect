@@ -5,8 +5,11 @@ import {
   editIssue, redoLast, removeIssue, undoLast, type Drafts, type IntentPatch, type Step,
 } from '../../core/drafts'
 import type { Issue, TargetRef } from '../../core/model'
+import { linkedIssue } from '../../core/review'
+import { conditions, rectOf, properties } from '../capture'
+import { relinkCandidates } from '../resolve'
 import { checkIssue } from '../check'
-import { chipOf } from '../describe'
+import { chipOf, describe } from '../describe'
 import { refOf } from '../issue'
 import { notify, patch, type EngineContext } from './context'
 import { sample } from './geometry'
@@ -97,13 +100,22 @@ function reveal(context: EngineContext, issueId: string): boolean {
 }
 
 type IssuesApi = Pick<Engine,
-  | 'issuesOnSelection' | 'reveal' | 'locate' | 'targetRect' | 'check'
+  | 'candidates' | 'describeReplacement' | 'issuesOnSelection' | 'reveal' | 'locate' | 'targetRect' | 'check'
   | 'editIssue' | 'removeIssue' | 'undo' | 'redo' | 'replaceDrafts'
 >
 
 export function issuesApi(context: EngineContext): IssuesApi {
   const { win, doc, options, registry, attributes } = context
   return {
+    candidates: want => relinkCandidates(doc, want, attributes),
+    describeReplacement(element, side, rebaseline) {
+      const at = new Date().toISOString()
+      const capture = conditions(doc, options.screen?.())
+      const baseline = rebaseline ? {
+        capture, bounds: rectOf(element), properties: properties(element, ['box', 'spacing']),
+      } : undefined
+      return { at, side, element: describe(element, attributes), baseline }
+    },
     issuesOnSelection() {
       const a = operandA(context)
       return a ? onTarget(context.store.get().drafts.issues, refOf(a, attributes)) : []
@@ -119,6 +131,6 @@ export function issuesApi(context: EngineContext): IssuesApi {
       const pin = context.pins.sample([issue], win, options.screen?.())[0]
       return pin?.status === 'live' ? pin.rect : null
     },
-    check: issue => checkIssue(issue, doc, registry, attributes, options.screen?.()),
+    check: issue => checkIssue(linkedIssue(issue), doc, registry, attributes, options.screen?.()),
   }
 }

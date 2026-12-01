@@ -3,9 +3,9 @@
 
 import { numbered } from '../../core/drafts'
 import { createId } from '../../core/ids'
-import { BATCH_SCHEMA, BATCH_VERSION, type Attachment, type Batch, type FollowUp } from '../../core/model'
+import { BATCH_SCHEMA, BATCH_VERSION, type Attachment, type Batch } from '../../core/model'
 import { cleanText, scrub } from '../../core/redact'
-import { allowedState } from '../../core/review'
+import { allowedState, parseFollowUp } from '../../core/review'
 import { attachmentPath, canonicalJson, renderMarkdown } from '../../core/task'
 import { isId, LIMITS } from '../../core/limits'
 import { checkBatch } from '../../core/validate'
@@ -53,6 +53,24 @@ export function draftBatch(context: SessionContext): Batch {
     batch.provider = Object.fromEntries(cleaned)
   }
   return scrub(batch)
+}
+
+export async function submitRegression(
+  context: SessionContext, issue: Batch['issues'][number],
+): Promise<SubmitResult> {
+  const draft = draftBatch(context)
+  const batch: Batch = { ...draft, id: `bat_${issue.id}`, status: 'submitted', createdAt: issue.createdAt,
+    submittedAt: issue.createdAt, issues: [{ ...issue, status: 'submitted', seq: 1,
+      attachments: [] }], attachments: [] }
+  const known = context.store.get().submitted.find(previous => previous.id === batch.id)
+  if (known) return { ok: true, batch: known }
+  const checked = checkBatch(batch, context.options.registry)
+  if (!checked.ok) return { ok: false, reason: 'invalid', problems: checked.problems }
+  const saved = await context.storage.putBatch(batch)
+  if (!saved.ok && saved.error !== 'exists') return { ok: false, reason: 'storage' }
+  const remaining = context.store.get().submitted.filter(previous => previous.id !== batch.id)
+  patch(context, { submitted: [batch, ...remaining] })
+  return { ok: true, batch }
 }
 
 export async function submit(context: SessionContext): Promise<SubmitResult> {
@@ -159,8 +177,9 @@ export async function addFollowUp(context: SessionContext, input: FollowUpInput)
   const text = input.text.trim().slice(0, LIMITS.note)
   if (!text && input.kind === 'note') return { result: 'invalid' }
   if (!allowedState(input)) return { result: 'invalid' }
-  const followUp: FollowUp = scrub({ ...input, id: input.id ?? createId('fol'), createdAt: now(), text })
-  if (!isId(followUp.id)) return { result: 'invalid' }
+  const createdAt = input.createdAt ?? now()
+  const followUp = parseFollowUp(scrub({ ...input, id: input.id ?? createId('fol'), createdAt, text }))
+  if (!followUp || !isId(followUp.id)) return { result: 'invalid' }
   const res = await context.storage.addFollowUp(followUp)
   if (!res.ok) return { result: res.error === 'exists' ? 'duplicate' : 'failed' }
   const list = store.get().followUps[followUp.batchId] ?? []

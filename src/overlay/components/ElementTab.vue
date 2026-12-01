@@ -3,7 +3,8 @@
   <div
     id="sg-tabpanel"
     ref="body"
-    class="body element"
+    class="element"
+    :class="{ body: !info }"
     role="tabpanel"
     aria-labelledby="sg-tab-element"
   >
@@ -35,7 +36,7 @@
         <Icon name="group" /><span class="label">{{ t('inspector.several') }}</span><kbd>Shift</kbd>
       </button>
     </EmptyState>
-    <template v-else>
+    <Compose v-else :kind="info.kind">
       <section class="target">
         <div class="target-row">
           <div class="chip">
@@ -100,8 +101,7 @@
         </button>
       </section>
       <Readout />
-      <Compose :kind="info.kind" />
-    </template>
+    </Compose>
   </div>
 </template>
 

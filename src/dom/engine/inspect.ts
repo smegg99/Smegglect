@@ -50,7 +50,7 @@ export function syncHover(context: EngineContext): void {
 
 /** While measuring, a move inside the same element can still change the space under the pointer. */
 export function onHover(context: EngineContext, element: Element | null, point?: Point): void {
-  const next = element ? pickable(element) : null
+  const next = element && !context.picker.active() ? pickable(element) : element
   if (point) context.live.pointer = point
   const spaceMayChange = point !== undefined && context.store.get().measuring
   if (next === context.live.hovered && !spaceMayChange) return
@@ -172,7 +172,7 @@ async function describeSelection(context: EngineBase): Promise<SelectionReport> 
 
 type InspectApi = Pick<Engine,
   | 'togglePick' | 'toggleRegion' | 'setExtend' | 'clear' | 'drop' | 'escalate'
-  | 'regionStart' | 'regionDraft' | 'regionEnd'
+  | 'previewScope' | 'regionStart' | 'regionDraft' | 'regionEnd'
   | 'setMeasuring' | 'setAnnotations' | 'describeSelection' | 'keptSelection' | 'restoreSelection'
 >
 
@@ -192,6 +192,10 @@ export function inspectApi(context: EngineContext): InspectApi {
     setAnnotations(on) {
       patch(context, { annotations: on })
       context.tracker.sync()
+      sample(context)
+    },
+    previewScope(on) {
+      context.live.componentScope = on
       sample(context)
     },
     describeSelection: () => describeSelection(context),

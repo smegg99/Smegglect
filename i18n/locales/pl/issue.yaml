@@ -177,3 +177,85 @@ responsive:
   placeholders:
     a: {type: string}
     choice: {type: string}
+checkLayout:
+  value: "Sprawdź układ"
+pass:
+  value: "Warunek spełniony"
+fail:
+  value: "Warunek niespełniony"
+unverified:
+  value: "Nie można zweryfikować"
+accept:
+  value: "Zaakceptuj"
+accepted:
+  value: "Zaakceptowano"
+reopen:
+  value: "Otwórz ponownie"
+reopenNote:
+  value: "Powód ponownego otwarcia (opcjonalny)"
+attempt:
+  value: "Próba"
+tolerance:
+  value: "Tolerancja"
+referenceChanged:
+  value: "Wzorzec uległ zmianie"
+outside:
+  value: "Poza tolerancją"
+within:
+  value: "W granicach tolerancji"
+restoreView:
+  value: "Otwórz pierwotny ekran w tym samym rozmiarze i sprawdź oba elementy."
+relink:
+  value: "Powiąż ponownie"
+confirmLink:
+  value: "Potwierdź nowy element"
+rebaseline:
+  value: "Użyj nowych pomiarów jako punktu odniesienia"
+keepRule:
+  value: "Zapisz jako test układu"
+rules:
+  value: "Testy układu"
+reportFailure:
+  value: "Zgłoś regresję"
+original:
+  value: "Pierwotna zależność"
+stack:
+  value: "Ułóż pionowo z widocznymi etykietami"
+addSize:
+  value: "Dodaj rozmiar widoku"
+verticalOrder:
+  value: "Układ pionowy i widoczność etykiet"
+clippedLabel:
+  value: "Etykieta jest przycięta"
+protectedMoved:
+  value: "Zmieniono chronioną właściwość"
+commonContainer:
+  value: "Przesunięcie kontenera"
+noBaseline:
+  value: "Zapisz pomiar bazowy dla tego rozmiaru widoku."
+unstable:
+  value: "Układ nie ustabilizował się."
+failedSetup:
+  value: "Nie udało się przygotować widoku."
+setupTimeout:
+  value: "Upłynął czas oczekiwania na przygotowanie widoku."
+setupUnavailable:
+  value: "Akcja przygotowująca widok jest niedostępna."
+wrongView:
+  value: "Otwórz zapisany widok."
+ambiguousOperand:
+  value: "Pasuje kilka elementów. Wskaż właściwą kontrolkę."
+hiddenOperand:
+  value: "Pokaż ukrytą kontrolkę i powtórz pomiar."
+lostOperand:
+  value: "Wskaż ponownie brakującą lub zmienioną kontrolkę."
+reproduceCheck:
+  value: "Odtwórz i sprawdź"
+claimedBy:
+  value: "Zgłoszenie przejął"
+viewportWidth:
+  value: "Szerokość widoku"
+viewportHeight:
+  value: "Wysokość widoku"
+groupMember:
+  value: "Element grupy"

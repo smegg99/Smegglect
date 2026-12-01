@@ -46,6 +46,7 @@
   >
     <div
       class="plate"
+      :inert="state.inspect.mode.kind !== 'pass'"
       :class="{ on: item.active }"
       :style="{ left: `${item.x}px`, top: `${item.y}px`, transform: `translate(${item.dx}px, ${item.dy}px)` }"
       :data-id="item.id"

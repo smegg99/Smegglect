@@ -2,6 +2,8 @@
 /* The side inspector: one fixed panel for the selection, its actions, the issue list and the report. 8 px grid. */
 
 .inspector {
+  --sg-inset: 20px;
+  --sg-inset-end: calc(var(--s99ab-overlay-zone, 22px) + 10px);
   z-index: 18;
   display: flex;
   flex-direction: column;
@@ -107,7 +109,7 @@
 .dock.ribbon > [data-tool='more'] { margin-inline-start: auto; }
 
 
-.inspector > .body {
+.inspector > .body, .preset-pane {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -118,8 +120,6 @@
   /* The panel's one inset. WebKitGTK's overlay scrollbar ignores scrollbar-gutter and covers the content's
      right edge; S99AB keeps its hit zone clear, and every view here keeps 10 px more, so no control sits
      against the scrollbar. */
-  --sg-inset: 20px;
-  --sg-inset-end: calc(var(--s99ab-overlay-zone, 22px) + 10px);
   padding: var(--sg-inset);
   padding-inline-end: var(--sg-inset-end);
   scrollbar-gutter: stable;
@@ -282,24 +282,38 @@
 .reference .b-line { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; font-size: 13px; }
 .reference .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Pinned to the bottom of the tab while the types scroll above it; it ends the tab even when little is above. */
-.compose {
-  position: sticky;
-  z-index: 1;
-  /* Out to the view's edges and its bottom, whatever the inset. */
-  bottom: calc(var(--sg-inset) * -1);
+.inspector > .element:not(.body) {
   display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  container: element-tab / size;
+}
+
+.preset-pane > * { flex: none; }
+
+.compose {
+  display: flex;
+  flex: none;
   flex-direction: column;
   gap: 8px;
-  margin: auto calc(var(--sg-inset-end) * -1) calc(var(--sg-inset) * -1) calc(var(--sg-inset) * -1);
-  padding: 12px var(--sg-inset-end) var(--sg-inset) var(--sg-inset);
+  padding: 12px var(--sg-inset) var(--sg-inset);
   border-top: 1px solid var(--sg-line);
   background: var(--sg-bg);
 }
 
-/* A short drawer has too little room to keep it pinned; there it ends the tab like anything else. */
-.inspector.short .compose { position: static; }
-.compose .field { min-height: 52px; }
+.compose textarea.field { min-height: 52px; max-height: min(200px, 25cqh); overscroll-behavior: contain; }
+.compose :is(input, select).field { min-height: 28px; }
+
+@container element-tab (max-height: 350px) {
+  .compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 6px 12px; }
+  .compose > * { grid-column: 1 / -1; }
+  .compose > label:has(.field) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; }
+  .compose > .scope { grid-column: 1; align-self: center; }
+  .compose .add { grid-column: 2; justify-self: end; }
+  .preset-pane { padding-block: 8px; }
+  .compose textarea.field { height: 36px; min-height: 36px; }
+}
 .compose .kind-line { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; font-size: 13px; }
 .compose .kind-line .label { color: var(--sg-ink3); font-size: var(--sg-meta); font-weight: 600; }
 .compose .kind-line > svg { width: 14px; height: 14px; flex: none; color: var(--sg-select); }
@@ -318,7 +332,7 @@
 
 .readout { user-select: text; }
 /* Measurements and the issue types read as one tree: no panel gap between them. */
-.inspector > .body > .readout + .actions-list { margin-block-start: -16px; }
+.preset-pane > .readout + .actions-list { margin-block-start: -16px; }
 
 .swatch { flex: none; width: 12px; height: 12px; border: 1px solid var(--sg-line); border-radius: 2px; }
 
@@ -329,7 +343,7 @@
 .issue-view .says { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .issue-view .notice { margin: 0; font-size: var(--sg-label); }
 .issue-view .notice .warn, .issue-view .warn { color: var(--sg-warn); }
-.issue-view .dest, .issue-view .meta-line { margin: 0; color: var(--sg-ink3); font-size: var(--sg-meta); }
+.compose .dest, .issue-view .dest, .issue-view .meta-line { margin: 0; color: var(--sg-ink3); font-size: var(--sg-meta); }
 .issue-view .actions { flex-wrap: wrap; justify-content: flex-start; }
 
 /* A labelled block in an issue, such as the agent's latest result on a sent issue. */

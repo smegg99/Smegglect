@@ -1,6 +1,7 @@
 // src/dom/check.ts
 // An agent's live check: the issue's target found again on this page and measured now.
 
+import { evaluateLayout, type LayoutVerdict } from '../core/verdict'
 import { compare, type Comparison } from '../core/compare'
 import { px } from '../core/geometry'
 import type { CaptureConditions, ElementDescriptor, Issue, Rect, SourceRef, TargetEvidence } from '../core/model'
@@ -10,7 +11,9 @@ import type { Readout } from './boxmodel'
 import { conditions, rectOf, rendered } from './capture'
 import { elementsOf, measure, type Operand } from './issue'
 import { elsewhere, type PinStatus } from './pins'
-import { candidateCount, nearestAncestor, resolveAgain } from './resolve'
+import { candidateCount, nearestAncestor, resolve, resolveAgain } from './resolve'
+import { movementOf } from './movement'
+import { LAYOUT_TOLERANCE } from '../core/verdict'
 import { windowOf } from './window'
 
 type Measured = Omit<TargetEvidence, 'source'>
@@ -23,6 +26,8 @@ export interface Change {
 
 /** What the answering page shows its content under. */
 interface PageConditions {
+  visualScale: number
+  screen?: string
   viewport: CaptureConditions['viewport']
   devicePixelRatio: number
   colorScheme: CaptureConditions['colorScheme']
@@ -36,6 +41,10 @@ export interface Missing {
 }
 
 export interface IssueCheck {
+  movement?: ReturnType<typeof movementOf>
+  verdict?: LayoutVerdict
+  reproduction?: 'ready' | 'unavailable' | 'timeout' | 'failed' | 'wrong-view'
+  referenceStatus?: PinStatus | 'stale'
   status: PinStatus | 'unknown'
   location: string
   conditions: PageConditions
@@ -72,14 +81,15 @@ export interface SelectionReport {
 }
 
 export function pageConditions(doc: Document): PageConditions {
-  const { viewport, devicePixelRatio, colorScheme } = conditions(doc)
-  return { viewport, devicePixelRatio, colorScheme }
+  const { viewport, devicePixelRatio, colorScheme, visualScale } = conditions(doc)
+  return { viewport, devicePixelRatio, colorScheme, visualScale }
 }
 
 function sameConditions(now: PageConditions, then: CaptureConditions): boolean {
   return now.viewport.width === then.viewport.width
     && now.viewport.height === then.viewport.height
     && now.devicePixelRatio === then.devicePixelRatio
+    && now.visualScale === then.visualScale
     && now.colorScheme === then.colorScheme
 }
 
@@ -131,8 +141,8 @@ function target(issue: Issue, doc: Document, attrs: readonly string[]): Located 
   for (const descriptor of a.members) {
     const hit = findOne(doc, descriptor, attrs)
     if (!('element' in hit)) return hit
+    loose ||= hit.loose || elements.includes(hit.element)
     elements.push(hit.element)
-    loose ||= hit.loose
   }
   return {
     status: 'live',
@@ -158,7 +168,7 @@ function changes(then: TargetEvidence, now: Measured): Change[] {
   return out
 }
 
-export function checkIssue(
+function inspectIssue(
   issue: Issue,
   doc: Document,
   registry: PresetRegistry,
@@ -166,7 +176,7 @@ export function checkIssue(
   screen?: string,
 ): IssueCheck {
   const location = cleanLocation(windowOf(doc).location.href)
-  const page = pageConditions(doc)
+  const page = { ...pageConditions(doc), screen: conditions(doc, screen).screen }
   const said = { location, conditions: page, sameConditions: sameConditions(page, issue.evidence.capture) }
   if (elsewhere(issue, location, screen)) {
     return { status: 'elsewhere', ...said, reportedAt: issue.evidence.capture.location }
@@ -174,19 +184,37 @@ export function checkIssue(
   const found = target(issue, doc, attrs)
   if (!found.op) return { status: found.status, ...said, missing: found.missing }
   // Without a box nothing can be measured: the view it is in is hidden now.
-  if (!elementsOf(found.op).every(rendered)) return { status: 'hidden', ...said }
+  if (!elementsOf(found.op).every(visible)) return { status: 'hidden', ...said }
   const def = registry.byId.get(issue.intent.preset.id)
   if (!def) return { status: 'unknown', ...said }
   const a = measure(found.op, def, attrs)
   const bRef = issue.operands.b
   const bHit = bRef?.kind === 'dom' ? resolveAgain(doc, bRef.element, attrs) : null
-  const b = bHit?.status === 'resolved'
+  let referenceStatus: IssueCheck['referenceStatus'] = 'unavailable'
+  if (bHit?.status === 'resolved') {
+    referenceStatus = 'live'
+    if (!visible(bHit.element)) referenceStatus = 'hidden'
+    else if (bHit.withoutLabel || elementsOf(found.op).includes(bHit.element)) referenceStatus = 'stale'
+  }
+  else if (bHit) referenceStatus = bHit.status
+  let b = bHit?.status === 'resolved' && referenceStatus === 'live'
     ? measure({ kind: 'dom', element: bHit.element }, def, attrs)
     : undefined
+  const origin = issue.evidence.referenceCapture
+  if (origin && issue.intent.params.reference === 'captured') {
+    b = issue.evidence.b
+    referenceStatus = b ? 'live' : 'unavailable'
+  }
+  else if (origin && (origin.location !== location || origin.screen !== page.screen
+    || !sameConditions(page, origin))) {
+    b = undefined
+    referenceStatus = 'elsewhere'
+  }
   const source = issue.evidence.a.source
   return {
     status: 'live',
     ...said,
+    ...(bRef ? { referenceStatus } : {}),
     found: found.loose ? 'without-label' : undefined,
     now: { a, b },
     changes: changes(issue.evidence.a, a),
@@ -196,5 +224,68 @@ export function checkIssue(
       { ...a, source },
       b ? { ...b, source: issue.evidence.b?.source ?? source } : undefined,
     ),
+  }
+}
+
+function visible(element: Element): boolean {
+  return rendered(element) && element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+}
+
+function stacked(check: IssueCheck, issue: Issue, doc: Document, attrs: readonly string[], reason?: string) {
+  const verdict: LayoutVerdict = {
+    status: 'unable-to-verify', relation: 'stack', property: 'vertical', units: 'css-px',
+    tolerance: issue.intent.tolerance ?? LAYOUT_TOLERANCE, reason: reason ?? 'missing-reference',
+  }
+  const reference = check.now?.b
+  if (reason || !check.now || !reference) return verdict
+  const fits = [issue.operands.a, issue.operands.b].every(operand => {
+    if (operand?.kind !== 'dom') return false
+    const hit = resolve(doc, operand.element, attrs)
+    if (hit.status !== 'resolved') return false
+    const el = hit.element
+    const bounds = el.getBoundingClientRect()
+    return el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
+      && bounds.x >= 0 && bounds.right <= check.conditions.viewport.width
+  })
+  const target = check.now.a.bounds
+  verdict.target = reference.bounds.y - target.y - target.height
+  verdict.expected = 0
+  verdict.status = fits && verdict.target >= -verdict.tolerance ? 'pass' : 'fail'
+  verdict.reason = fits ? 'vertical-order' : 'label-clipped'
+  return verdict
+}
+
+export function checkIssue(
+  issue: Issue, doc: Document, registry: PresetRegistry, attrs: readonly string[], screen?: string,
+  expectation = issue.intent.regression?.expected,
+): IssueCheck {
+  if (expectation === 'align') issue = {
+    ...issue, intent: { ...issue.intent, preset: { id: 'align', version: 1 }, params: { edge: 'top' } },
+  }
+  const check = inspectIssue(issue, doc, registry, attrs, screen)
+  let reason: string | undefined
+  if (check.status !== 'live') reason = `target-${check.status}`
+  else if (!check.sameConditions) reason = 'incompatible-conditions'
+  else if (check.found) reason = 'target-stale'
+  else if (check.referenceStatus && check.referenceStatus !== 'live') {
+    reason = `reference-${check.referenceStatus}`
+  }
+  const win = windowOf(doc)
+  check.verdict = expectation === 'stack' ? stacked(check, issue, doc, attrs, reason)
+    : evaluateLayout(issue, check.now, reason, { x: win.scrollX, y: win.scrollY })
+  if (issue.evidence.watched?.length && check.sameConditions && check.status !== 'elsewhere') {
+    const tolerance = issue.intent.tolerance ?? LAYOUT_TOLERANCE
+    check.movement = movementOf(issue, doc, attrs, tolerance)
+    applyMovement(check)
+  }
+  return check
+}
+
+export function applyMovement(check: IssueCheck) {
+  const constraint = check.movement?.find(entry => entry.constraint === 'unverified')
+    ?? check.movement?.find(entry => entry.constraint === 'fail')
+  if (constraint && check.verdict && check.verdict.status !== 'unable-to-verify') {
+    check.verdict.status = constraint.constraint === 'fail' ? 'fail' : 'unable-to-verify'
+    check.verdict.reason = 'watched-' + constraint.status
   }
 }

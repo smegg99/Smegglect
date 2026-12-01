@@ -2,8 +2,10 @@
 // Headless engine: modes, selection, issues and live geometry. Any UI can drive it.
 // Each concern has its own file; they share one context object (context.ts).
 
+import { layoutRules } from '../layout-rules'
 import { bridgeClient } from '../bridge'
 import { createKeys } from '../keys'
+import { referenceApi } from './reference'
 import { composeApi } from './compose'
 import { createBase, type EngineContext } from './context'
 import { escapeApi } from './escape'
@@ -44,7 +46,10 @@ export function createEngine(options: EngineOptions): Engine {
   const hooks = keyHooks(context, () => shortcuts)
   const keys = createKeys(win, scope, hooks)
   followTopLayer(context)
+  const references = referenceApi(context)
   return {
+    rules: layoutRules(context, references.liveCheck),
+    setupActions: (options.actions ?? []).map(({ id, label }) => ({ id, label })),
     registry: context.registry,
     session: context.session,
     bridge: options.bridge ? bridgeClient(win, options.bridge) : null,
@@ -57,6 +62,7 @@ export function createEngine(options: EngineOptions): Engine {
       shortcuts = on
     },
     listenKeys: other => createKeys(other, scope, { ...hooks, owns: () => true }).stop,
+    ...references,
     ...inspectApi(context),
     ...composeApi(context),
     ...issuesApi(context),

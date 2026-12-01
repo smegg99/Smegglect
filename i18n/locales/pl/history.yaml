@@ -53,6 +53,9 @@ redone:
 agentClaude:
   value: "Claude"
   description: "History: the agent named in its steps, when it is Claude Code"
+agentCodex:
+  value: "Codex"
+  description: "History: the agent named in its steps, when it is Codex"
 agentOther:
   value: "Agent"
   description: "History: the agent named in its steps, when it is any other agent"

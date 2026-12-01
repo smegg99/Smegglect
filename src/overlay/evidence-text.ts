@@ -28,7 +28,11 @@ function relationLines(relation: Relation): string[] {
 /** `source quality  file:line  <Component>`, as much as is known. */
 function sourceLine(source: SourceRef): string {
   const parts = [`source ${source.quality}`]
-  if (source.file) parts.push(source.line ? `${source.file}:${source.line}` : source.file)
+  if (source.file) parts.push([source.file, source.line, source.column].filter(Boolean).join(':'))
+  if (source.renderedTag) parts.push(source.renderedTag)
+  if (source.density) parts.push(`density=${source.density}`)
+  if (source.owners?.length) parts.push(source.owners.join(' > '))
+  parts.push(source.provenance)
   if (source.component) parts.push(`<${source.component}>`)
   return parts.join('  ')
 }
@@ -43,6 +47,13 @@ export function evidenceText(evidence: Evidence, rendered: string): string {
   const lines = [boundsLine('A', evidence.a, rendered)]
   if (evidence.b) lines.push(boundsLine('B', evidence.b, rendered))
   if (evidence.relation) lines.push(...relationLines(evidence.relation))
-  lines.push(sourceLine(evidence.a.source), captureLine(evidence.capture))
+  for (const [letter, target] of [['A', evidence.a], ['B', evidence.b]] as const) {
+    if (!target) continue
+    lines.push(letter + ' ' + sourceLine(target.source))
+    for (const style of target.styles ?? []) {
+      lines.push(style.property + ' (CSSOM): ' + style.computed.join(', '), ...style.declarations)
+    }
+  }
+  lines.push(captureLine(evidence.capture))
   return lines.join('\n')
 }

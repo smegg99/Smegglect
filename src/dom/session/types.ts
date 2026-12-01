@@ -53,7 +53,7 @@ export { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES } from '../../core/attachments'
 export type AttachResult = 'attached' | 'type' | 'size' | 'frozen'
 
 /** A follow-up as the overlay gives it; the session adds its id when it has none, and the time. */
-export type FollowUpInput = Omit<FollowUp, 'id' | 'createdAt'> & { id?: string }
+export type FollowUpInput = Omit<FollowUp, 'id' | 'createdAt'> & { id?: string, createdAt?: string }
 
 export interface FollowUpResult {
   result: 'added' | 'duplicate' | 'invalid' | 'failed'
@@ -81,6 +81,7 @@ export interface Session {
   ready: Promise<void>
   changed: () => void
   draftBatch: () => Batch
+  submitRegression: (issue: Batch['issues'][number]) => Promise<SubmitResult>
   submit: () => Promise<SubmitResult>
   bundle: (batch: Batch) => Promise<Bundle>
   markdown: (batch: Batch) => string

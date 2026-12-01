@@ -25,3 +25,5 @@ iframe:
 closedRoot:
   value: "This component hides its internals. Say in the note which part you mean."
   description: "Chip warning for a closed shadow root"
+cycle:
+  value: "[ ] or Alt+wheel"

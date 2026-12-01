@@ -2,8 +2,8 @@
 // Browser side of the optional local bridge. The token travels in a header only, never in a URL.
 
 import type { Numbered, PagePoll } from '../core/feed'
-import type { Batch } from '../core/model'
-import { ISSUE_PROGRESS, type IssueProgress } from '../core/review'
+import type { AgentKind, Batch, FollowUp } from '../core/model'
+import { parseFollowUp, ISSUE_PROGRESS, type IssueProgress } from '../core/review'
 import { checkBatch } from '../core/validate'
 import { base64 } from './base64'
 import type { HostWindow } from './window'
@@ -57,7 +57,9 @@ export type BatchProgress = 'waiting' | 'taken' | 'stalled' | 'done'
 const BATCH_PROGRESS: readonly BatchProgress[] = ['waiting', 'taken', 'stalled', 'done']
 
 export interface BridgeStatus {
-  agent: { listening: boolean, kind: 'claude' | 'other' | null, lastSeenAgo: number | null }
+  clients?: { claude: boolean, codex: boolean }
+  agent: { listening: boolean, kind: AgentKind | null, lastSeenAgo: number | null }
+  owners?: Record<string, Record<string, AgentKind>>
   batches: Record<string, BatchProgress>
   /** Per sent batch, then issue: how far the agent has got. Absent from a broker older than this page. */
   issues?: Record<string, Record<string, IssueProgress>>
@@ -79,6 +81,8 @@ export interface BridgeClient {
   readonly observer: boolean
   /** The broker's version and the folder it serves; null when it does not answer. */
   health: () => Promise<BridgeHealth | null>
+  decisions: (event: FollowUp) => Promise<boolean>
+  followUps: (batchId: string) => Promise<FollowUp[] | null>
   listIds: () => Promise<string[] | null>
   putBatch: (batch: Batch, files: Map<string, Blob>) => Promise<BridgeResult>
   /** A sent batch as the bridge holds it, e.g. one sent from another browser. */
@@ -251,6 +255,15 @@ export function bridgeClient(win: HostWindow, config: BridgeConfig): BridgeClien
       const body = read(await call('GET', '/v1/health'), isObject)
       return body && { version: String(body.version ?? ''), root: String(body.root ?? '') }
     },
+    async decisions(event) {
+      const path = `/v1/batches/${event.batchId}/decisions`
+      return ok(await call('POST', path, JSON.stringify(event), 'application/json'))
+    },
+    async followUps(batchId) {
+      const values = read(await call('GET', `/v1/batches/${batchId}/followups`), Array.isArray)
+      return values?.map(parseFollowUp)
+        .filter((event): event is FollowUp => !!event && event.batchId === batchId) ?? null
+    },
     async listIds() {
       return read(await call('GET', '/v1/batches'), isIdList)?.map(entry => entry.id) ?? null
     },
@@ -266,7 +279,8 @@ export function bridgeClient(win: HostWindow, config: BridgeConfig): BridgeClien
       if (!status) return null
       const issues = issuesOf(status.issues)
       const batches = knownWords(status.batches, BATCH_PROGRESS)
-      return { agent: status.agent, batches, ...(issues ? { issues } : {}) }
+      return { agent: status.agent, owners: status.owners, clients: status.clients, batches,
+        ...(issues ? { issues } : {}) }
     },
     async batch(id) {
       const res = await call('GET', `/v1/batches/${encodeURIComponent(id)}`)

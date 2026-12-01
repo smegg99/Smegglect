@@ -60,6 +60,45 @@ function adopt(doc: Document, shadow: ShadowRoot, css: readonly string[]) {
   }
 }
 
+function followModals(doc: Document, element: Element, raise: () => void) {
+  // A manual popover above a modal is still inert unless it descends from that dialog.
+  const modals: Element[] = []
+  function syncModal(opened?: Element) {
+    if (opened?.matches('dialog:modal')) {
+      const previous = modals.indexOf(opened)
+      if (previous >= 0) modals.splice(previous, 1)
+      modals.push(opened)
+    }
+    while (modals.length && !modals.at(-1)?.matches(':modal')) modals.pop()
+    const modal = modals.at(-1) ?? doc.querySelector('dialog:modal')
+    const parent = modal?.isConnected ? modal : doc.documentElement
+    if (element.parentElement !== parent) parent.append(element)
+  }
+  function onDialog(event: Event) {
+    const target = event.target as Element | null
+    if (target?.localName !== 'dialog') return
+    syncModal(target)
+    raise()
+  }
+  doc.addEventListener('toggle', onDialog, true)
+  doc.addEventListener('close', onDialog, true)
+  const Observer = doc.defaultView?.MutationObserver
+  const observer = Observer && new Observer(() => {
+    if (!element.isConnected) {
+      syncModal()
+      raise()
+    }
+  })
+  observer?.observe(doc.documentElement, { childList: true, subtree: true })
+  syncModal()
+
+  return () => {
+    observer?.disconnect()
+    doc.removeEventListener('toggle', onDialog, true)
+    doc.removeEventListener('close', onDialog, true)
+  }
+}
+
 export function createHost(doc: Document, options: HostOptions): OwnedHost {
   const element = doc.createElement(HOST_TAG)
   element.setAttribute('data-instance', options.instance)
@@ -73,6 +112,8 @@ export function createHost(doc: Document, options: HostOptions): OwnedHost {
   const topLayer = supportsPopover(element)
   if (topLayer) element.setAttribute('popover', 'manual')
   doc.documentElement.append(element)
+
+  const releaseModal = followModals(doc, element, raise)
 
   function raise() {
     if (!topLayer || !element.isConnected) return
@@ -93,6 +134,7 @@ export function createHost(doc: Document, options: HostOptions): OwnedHost {
     inPath: event => event.composedPath().includes(element),
     raise,
     destroy() {
+      releaseModal()
       if (topLayer && element.matches(':popover-open')) element.hidePopover()
       element.remove()
     },

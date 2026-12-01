@@ -6,7 +6,7 @@ import type { Comparison } from '../../core/compare'
 import type { ContentsMode } from '../../core/contents'
 import type { Drafts, IntentPatch } from '../../core/drafts'
 import type {
-  BoundaryKind, ConstraintId, ElementDescriptor, Issue, Rect, Scope, TargetKind,
+  BoundaryKind, ConstraintId, ElementDescriptor, Issue, LocatorEdit, Rect, Scope, TargetKind,
 } from '../../core/model'
 import type { InspectState, Point } from '../../core/modes'
 import type { PresetDef, PresetRegistry } from '../../core/presets'
@@ -19,7 +19,16 @@ import type { Session } from '../session'
 import type { DraftStorage } from '../storage'
 import type { HostWindow } from '../window'
 
+export interface SetupAction {
+  id: string
+  label: string
+  /** Resolve when the requested screen is ready. Honour abort when setup times out. */
+  run: (params: Readonly<NonNullable<import('../../core/model').Reproduction['params']>>,
+    signal: AbortSignal) => void | Promise<void>
+}
+
 export interface EngineOptions {
+  actions?: readonly SetupAction[]
   document: Document
   /** True when an event passed through the UI that drives this engine. */
   owns: (event: Event) => boolean
@@ -94,6 +103,7 @@ export interface EngineState {
   /** Expanded UI asks for shortcuts; collapsed it still answers the open shortcut. */
   expanded: boolean
   /** Incremented when the keyboard opened the dock, so the UI can move focus into it. */
+  hotRevision?: number
   focusRequest: number
 }
 
@@ -117,6 +127,7 @@ export interface Hovered {
 }
 
 export interface Geometry {
+  scope?: Rect[] | null
   candidate: Hovered | null
   a: Rect | null
   members: Rect[]
@@ -139,6 +150,9 @@ export type ApplyResult =
 
 /** What the person adds to an issue when it is recorded. */
 export interface CommitInput {
+  distance?: number
+  reproduction?: Issue['intent']['reproduction']
+  watch?: { element: Element, protect: (keyof Rect)[] }[]
   note?: string
   scope?: Scope
   constraints?: ConstraintId[]
@@ -148,6 +162,7 @@ export interface CommitInput {
 export type LayerOrder = 'first' | 'view' | 'last'
 
 export interface Engine {
+  readonly rules: ReturnType<typeof import('../layout-rules').layoutRules>
   readonly registry: PresetRegistry
   readonly session: Session
   readonly bridge: BridgeClient | null
@@ -188,6 +203,20 @@ export interface Engine {
    * the form was closed or replaced while its sources were looked up.
    */
   commit: (input?: CommitInput) => Promise<ApplyResult>
+  pinReference: () => Promise<import('../../core/model').PinnedReference | null>
+  pinnedReference: () => import('../../core/model').PinnedReference | null
+  clearReference: () => void
+  useReference: (mode: 'captured' | 'live', property: 'height' | 'width' | 'padding-top') => void
+  readonly setupActions: { id: string, label: string }[]
+  liveCheck: (issue: Issue, reproduce?: boolean, expectation?: string) => Promise<IssueCheck>
+  prepareResize: () => {
+    start: number
+    axis: 'horizontal' | 'vertical'
+    references: { element: Element, size: number }[]
+    finish: (distance: number, reference?: Element) => void
+  } | null
+  beginPair: (id: string, params: Record<string, string>) => ApplyResult
+  swapReference: () => void
   cancelCompose: () => void
   /** begin and commit in one call, for scripts and headless use. */
   apply: (preset: string, params?: Record<string, string>, note?: string) => Promise<ApplyResult>
@@ -214,6 +243,9 @@ export interface Engine {
   /** For an agent: the issue's target found again on this page and measured now. */
   check: (issue: Issue) => IssueCheck
   /** For an agent: what is selected now, with its size, box values and source when known. */
+  candidates: (want: ElementDescriptor) => Element[]
+  describeReplacement: (element: Element, side: 'a' | 'b', baseline: boolean) => LocatorEdit
+  previewScope: (on: boolean) => void
   describeSelection: () => Promise<SelectionReport>
   /** The selection as plain data, to be found again after the page reloads; null when nothing is selected. */
   keptSelection: () => KeptSelection | null

@@ -5,7 +5,7 @@ import {
   inject, nextTick, onScopeDispose, reactive, shallowRef, watch, type InjectionKey, type ShallowRef,
 } from 'vue'
 import type { ContentsMode } from '../core/contents'
-import type { Issue } from '../core/model'
+import type { Issue, Rect } from '../core/model'
 import type { BridgeHealth, BridgeStatus } from '../dom/bridge'
 import type { Engine, EngineState, Geometry } from '../dom/engine'
 import type { SessionState } from '../dom/session'
@@ -34,6 +34,8 @@ export interface MessageAction {
 }
 
 export interface Ui {
+  pickingReplacement: boolean
+  movement: { before: Rect, after: Rect }[]
   /** The drawer is open. */
   inspector: boolean
   /** The drawer came back with the unfolded toolbar: it leaves focus where the person put it. */
@@ -79,6 +81,8 @@ export interface Ui {
   flash: number
   /** What the issue form holds, kept through a reload of the page (keep.ts). */
   draft: Draft | null
+  /** The report the drafts were last frozen into: Send stays for it until the bridge holds it. */
+  frozen: string | null
 }
 
 export interface Runtime {
@@ -156,6 +160,8 @@ function initialUi(doc: Document): Ui {
     bar: null,
     message: null,
     hover: null,
+    movement: [],
+    pickingReplacement: false,
     focusDock: false,
     bridge: 'unknown',
     bridgeHealth: null,
@@ -164,6 +170,7 @@ function initialUi(doc: Document): Ui {
     pointed: null,
     flash: 0,
     draft: null,
+    frozen: null,
   }
 }
 

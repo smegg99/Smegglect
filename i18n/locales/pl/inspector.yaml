@@ -56,6 +56,15 @@ actions:
   value: "Co zgłosić"
   description: "Accessible name of the tree of actions"
 readout:
+  width:
+    value: "Szerokość"
+    description: "Inspectable measurement"
+  height:
+    value: "Wysokość"
+    description: "Inspectable measurement"
+  gap:
+    value: "Odstęp"
+    description: "Inspectable measurement"
   size:
     value: "Rozmiar"
     description: "Row name in the measurements tree"
@@ -151,3 +160,9 @@ regionInside:
 regionTouching:
   value: "Dotyka"
   description: "Label on a region being dragged to the left: it will select every element it touches"
+observed:
+  value: "Pomiar"
+  description: "CSS measurement explanation"
+contributors:
+  value: "Pasujące deklaracje (częściowe ustalenie źródła)"
+  description: "CSS measurement explanation"
